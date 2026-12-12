@@ -126,8 +126,9 @@ function planDays(p, nDays, seed, costW) {
   const pool = {b: [], s: [], soup: [], m: []};
   DISHES.forEach(d => { if (!dishBlock(d, R)) pool[d.t].push(d); });
   if (!pool.soup.length) pool.soup = pool.m;
+  const notes = [], overTags = new Set();
   let slots = SLOTS[nMeals].map(([t, share], i) => [t, share, SLOT_NAME(i, nMeals)]);
-  if (!pool.s.length) { slots = slots.filter(x => x[0] !== 's'); const sum = slots.reduce((a, x) => a + x[1], 0); slots = slots.map(([t, sh, nm]) => [t, sh / sum, nm]); }
+  if (!pool.s.length) { slots = slots.filter(x => x[0] !== 's'); const sum = slots.reduce((a, x) => a + x[1], 0); slots = slots.map(([t, sh, nm]) => [t, sh / sum, nm]); notes.push('Подходящих перекусов при ваших ограничениях нет. Разделите завтрак, обед и ужин на ' + nMeals + ' небольших приёмов.'); }
   if (!pool.b.length || !pool.m.length) return {error: 'Слишком много ограничений - не нашлось подходящих блюд для всех приёмов пищи. Проверьте анкету или обратитесь к диетологу.'};
   const rand = rng(seed), days = [], used = {};
   let week = {};
@@ -138,8 +139,8 @@ function planDays(p, nDays, seed, costW) {
       const overLim = d => [...dishTags(d)].some(tg => R.lim[tg] !== undefined && (week[tg] || 0) >= R.lim[tg]);
       const kOf = n0 => Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal));
       let cands = pool[t].filter(d => !today.has(d.id) && !overLim(d));
-      if (!cands.length) cands = pool[t].filter(d => !today.has(d.id));
-      if (!cands.length) cands = pool[t];
+      if (!cands.length && t === 'soup') cands = pool.m.filter(d => !today.has(d.id) && !overLim(d));
+      if (!cands.length) { cands = pool[t].filter(d => !today.has(d.id)); if (!cands.length) cands = pool[t]; overTags.add(t); }
       let best = null, bs = -1e9;
       cands.forEach(d => {
         const tags = dishTags(d);
@@ -160,7 +161,8 @@ function planDays(p, nDays, seed, costW) {
     });
     days.push(day);
   }
-  return {days, c, R};
+  if (overTags.size) notes.push('При ваших ограничениях подходящих блюд мало, поэтому некоторые блюда стоят в меню чаще недельной нормы (например, блюда с высоким гликемическим индексом). Обсудите меню с врачом или диетологом.');
+  return {days, c, R, notes};
 }
 function buildPlan(p, nDays, seed) {
   const budgetDay = +p.budget ? +p.budget / PER[p.per][1] / Math.max(1, +p.people || 1) : 0;
@@ -461,6 +463,7 @@ const views = {
       <div class="card"><div class="t">💰 Стоимость (${esc(p.city)})</div><div class="nums"><div><b>${rub(plan.dayCost * people)}</b><span>в день</span></div><div><b>${rub(plan.dayCost * 7 * people)}</b><span>в неделю</span></div><div><b>${rub(plan.dayCost * 30 * people)}</b><span>в месяц</span></div></div><div class="s">На ${people} чел., цены ориентировочные (эконом-сегмент сетевых магазинов). Блюда только халяль.</div></div>
       ${budgetHtml}
       ${plan.protWarn ? `<div class="warn">${esc(plan.protWarn)}</div>` : ''}
+      ${plan.notes.map(t => `<div class="tip">${esc(t)}</div>`).join('')}
       <div class="row"><button class="btn gray" id="regen">🔄 Другое меню</button><a class="btn gray" href="#/shop">🛒 Покупки</a><button class="btn gray" id="print">🖨 Печать</button></div>
       ${plan.days.map((day, i) => dayHtml(day, i, n)).join('')}
       ${tips.length ? `<h2>Рекомендации при ваших состояниях</h2>${tips.map(t => `<div class="why"><b>${esc(t[0])}:</b> ${esc(t[1])} <span class="src">— ${srcLink(t[2])}</span></div>`).join('')}` : ''}
