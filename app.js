@@ -320,7 +320,8 @@ function sourcesHtml(used, refs = {}) {
 const EU = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
 function systemQuery(p) {
   return `Ты помогаешь найти научные доказательства в PubMed по вопросу о питании и здоровье. Верни ТОЛЬКО JSON без пояснений: {"medical": true или false, "query": "запрос на английском"}.
-medical=false, если вопрос не про здоровье, болезни или питание (приветствие, благодарность, вопрос о приложении).
+Если текущий вопрос - уточнение («а сколько?», «а при моей болезни?»), бери тему из предыдущих вопросов.
+medical=false, если текущий вопрос не про здоровье, болезни или питание (приветствие, благодарность, вопрос о приложении).
 query - 2-6 английских медицинских терминов (лучше MeSH) через пробел, без кавычек, скобок и AND/OR. Примеры: "hypertension sodium reduction diet", "type 2 diabetes low glycemic index diet", "gout diet purine".
 Если вопрос про самого человека - учитывай его болезни: ${p.conds.map(id => cond[id]?.n).filter(Boolean).join('; ') || 'не указаны'}.`;
 }
@@ -617,7 +618,8 @@ const views = {
       try {
         let refs = {};
         $('#aist').textContent = '🔎 Ищу исследования в PubMed и Cochrane...';
-        try { refs = await findEvidence(text); } catch (e) { refs = {}; }
+        const prevQ = c.filter(m => m.role === 'user').slice(-3, -1).map(m => m.content);
+        try { refs = await findEvidence(prevQ.length ? `Предыдущие вопросы: ${prevQ.join(' | ')}\nТекущий вопрос: ${text}` : text); } catch (e) { refs = {}; }
         const nf = Object.keys(refs).length;
         $('#aist').textContent = nf ? `📚 Нашёл научных работ: ${nf}. Сверяю с клиническими рекомендациями и готовлю ответ...` : '✍️ Готовлю ответ по клиническим рекомендациям...';
         const hist = c.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(({role, content}) => ({role, content}));
