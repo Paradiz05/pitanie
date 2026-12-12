@@ -140,7 +140,7 @@ function planDays(p, nDays, seed, costW) {
       const kOf = n0 => Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal));
       let cands = pool[t].filter(d => !today.has(d.id) && !overLim(d));
       if (!cands.length && t === 'soup') cands = pool.m.filter(d => !today.has(d.id) && !overLim(d));
-      if (!cands.length) { cands = pool[t].filter(d => !today.has(d.id)); if (!cands.length) cands = pool[t]; overTags.add(t); }
+      if (!cands.length) { cands = pool[t].filter(d => !today.has(d.id)); if (!cands.length) cands = pool[t]; }
       let best = null, bs = -1e9;
       cands.forEach(d => {
         const tags = dishTags(d);
@@ -152,6 +152,7 @@ function planDays(p, nDays, seed, costW) {
         s -= costW * d.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g * k / 1000, 0) / Math.max(1, c.kcal * share / 100);
         if (s > bs) { bs = s; best = d; }
       });
+      if (overLim(best)) overTags.add(t);
       const n0 = nutr(best), k = Math.round(kOf(n0) * 10) / 10;
       today.add(best.id); used[best.id] = (used[best.id] || 0) + 1; used['_' + best.id] = di;
       dishTags(best).forEach(tg => { week[tg] = (week[tg] || 0) + 1; });
