@@ -740,9 +740,9 @@ function strategyHtml(p) {
   const k = {cook: 1, mix: 1.35, ready: 2}[st], cost = week * k;
   const budgetW = +p.budget ? +p.budget / PER[p.per][1] * 7 : 0;
   const rf = readyFor(p), okR = rf.filter(x => !x.block), noR = rf.filter(x => x.block), R = rules(p);
-  const low1 = t => t.charAt(0).toLowerCase() + t.slice(1), short = x => low1(x.n.split(/[,(]/)[0].trim());
-  const fok = ids => ids.filter(id => !dishBlock({ing: [[id, 100]], c: 'boil', soft: true, r: ''}, R)).map(id => low1(food[id].n.replace(/\s*\(.*\)/, '')));
-  const list = (ids, alt) => fok(ids).join(', ') || alt;
+  const low1 = t => t.charAt(0).toLowerCase() + t.slice(1), short = x => low1(x.n.split(',')[0].trim());
+  const fok = (ids, c = 'boil') => ids.filter(id => !dishBlock({ing: [[id, 100]], c, soft: true, r: ''}, R)).map(id => low1(food[id].n));
+  const list = (ids, alt, c) => fok(ids, c).join(', ') || alt;
   const egg = fok(['egg']).length ? ', яйца' : '', grains = list(['buckwheat', 'rice', 'millet', 'bulgur'], 'подходящая вам');
   const noCook = okR.filter(x => x.c === 'none' || x.c === 'raw').map(short).join('; ') || 'фрукты и овощи, которые вам подходят';
   const cooked = okR.filter(x => x.mk > 1.5).map(short).join('; ') || 'блюда из списка ниже';
@@ -758,7 +758,7 @@ function strategyHtml(p) {
   if (st === 'cook') {
     blocks.push(S('📅 План на неделю', [
       'В выходной откройте <b>Меню → На неделю</b> и купите продукты по <b>списку покупок</b> - так дешевле и без лишнего.',
-      p.batch ? `<b>Воскресенье, 1,5-2 часа:</b> сварите крупу (${grains}) на 2-3 дня, суп на 3 дня, запеките ${list(['chicken', 'turkey', 'hake', 'pollock'], 'мясо или птицу')}, нарежьте овощи в контейнеры. <b>Среда, 1 час:</b> вторая заготовка.` : `Готовьте каждый день 1-2 блюда. Завтраки и перекусы почти не требуют готовки: ${list(['oats', 'cottage', 'kefir', 'yogurt', 'egg', 'apple', 'banana'], 'фрукты и каши')}.`,
+      p.batch ? `<b>Воскресенье, 1,5-2 часа:</b> сварите крупу (${grains}) на 2-3 дня, суп на 3 дня, запеките ${list(['chicken', 'turkey', 'hake', 'pollock'], 'мясо или птицу')}, нарежьте овощи в контейнеры. <b>Среда, 1 час:</b> вторая заготовка.` : `Готовьте каждый день 1-2 блюда. Завтраки и перекусы почти не требуют готовки: ${list(['oats', 'cottage', 'kefir', 'yogurt', 'egg', 'apple', 'banana'], 'каши', 'none')}.`,
       quick ? `Мало времени: выбирайте рецепты с ⏱ до 20 минут, держите дома замороженные овощи${egg}, крупы в пакетах.` : `Начните с простых блюд: каша, суп, ${fok(['hake']).length ? 'запечённая рыба' : 'запечённая курица'}. Сложные рецепты оставьте на выходные.`,
       'Лучшие способы для здоровья: варить, тушить, запекать, готовить на пару. Масло добавляйте ложкой, а не «на глаз».'
     ]));
@@ -777,7 +777,7 @@ function strategyHtml(p) {
       'Фастфуд, пельмени, колбасы, сосиски, лапшу быстрого приготовления, сладкие напитки - только изредка: в них много соли, жира и сахара [src:who_diet].'
     ]));
   }
-  if (p.lunch === 'box') blocks.push(S('🥡 Обед с собой', ['Берите в контейнере вчерашний ужин или крупу + белок + овощи.', 'Храните в холодильнике на работе, разогревайте до горячего. Без холодильника - не дольше 2 часов [src:who_5keys].', `Перекус с собой: ${list(['apple', 'kefir', 'walnut'], 'фрукты, которые вам подходят')}.`]));
+  if (p.lunch === 'box') blocks.push(S('🥡 Обед с собой', ['Берите в контейнере вчерашний ужин или крупу + белок + овощи.', 'Храните в холодильнике на работе, разогревайте до горячего. Без холодильника - не дольше 2 часов [src:who_5keys].', `Перекус с собой: ${list(['apple', 'kefir', 'walnut'], 'то, что вам подходит из списка ниже', 'none')}.`]));
   if (p.lunch === 'cafe') blocks.push(S('🍲 Обед в столовой или кафе', ['Суп на овощном или нежирном бульоне + гарнир из крупы или овощей + отварное, тушёное или запечённое мясо, птица или рыба.', 'Не берите: жареное во фритюре, блюда в майонезе, сосиски, копчёности, сладкую выпечку и сладкие напитки.', 'Соус и заправку просите отдельно, хлеб - 1-2 куска, лучше серый или цельнозерновой.']));
   if (st !== 'cook') {
     blocks.push(`<div class="card"><div class="t">🛒 Что из готового вам подходит</div><table>${okR.map(x => `<tr><td>${esc(x.n)}<br><span class="muted small">${esc(x.w)}</span></td><td class="r">~${rub(x.cost)}</td></tr>`).join('')}</table><div class="s">Цена примерная, за порцию.</div>
