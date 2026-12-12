@@ -929,7 +929,7 @@ function localLabParse(text) {
   const items = [];
   const segs = [];
   const isTest = sg => LABS.some(l => new RegExp(l.al, 'i').test(sg));
-  for (const ln of text.split(/\n|;/)) ln.split(/,(?=\s*[a-zа-яё])/i).forEach((sg, i) => { if (i && !isTest(sg) && /^\s*(норм|реф|ref|диапазон|%|(?:[a-zа-яёµ]+|10\S*)\/)/i.test(sg)) segs[segs.length - 1] += ',' + sg; else segs.push(sg); });
+  for (const ln of text.split(/\n|;/)) ln.split(/,(?=\s*[a-zа-яё])/i).forEach((sg, i) => { if (i && !isTest(sg) && (!/\d/.test(sg) || !/\d/.test(segs[segs.length - 1]) || /^\s*(норм|реф|ref|диапазон|%|(?:[a-zа-яёµ]+|10\S*)\s*\/)/i.test(sg))) segs[segs.length - 1] += ',' + sg; else segs.push(sg); });
   for (const line of segs) {
     if (/в моче|(?<![а-яё])моч[аеиу](?![а-яё])|urine|\bmchc?\b|\brdw|\bmpv\b|\bpdw\b|средн\S*\s+(содержани|концентраци)|ширин/i.test(line)) continue;
     const hits = LABS.map(l => [l, line.match(new RegExp(l.al, 'i'))]).filter(x => x[1]).sort((a, b) => a[1].index - b[1].index || b[1][0].length - a[1][0].length);
