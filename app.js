@@ -928,9 +928,10 @@ function normUnit(d, u) {
 function localLabParse(text) {
   const items = [];
   const segs = [];
-  for (const sg of text.split(/\n|;|,(?=\s*[a-zа-яё])/i)) { if (segs.length && /^\s*(норм|референс|ref)/i.test(sg)) segs[segs.length - 1] += ' ' + sg; else segs.push(sg); }
+  const isTest = sg => LABS.some(l => new RegExp(l.al, 'i').test(sg));
+  for (const ln of text.split(/\n|;/)) ln.split(/,(?=\s*[a-zа-яё])/i).forEach((sg, i) => { if (i && !isTest(sg)) segs[segs.length - 1] += ',' + sg; else segs.push(sg); });
   for (const line of segs) {
-    if (/в моче|(?<![а-яё])моч[аеиу](?![а-яё])|urine/i.test(line)) continue;
+    if (/в моче|(?<![а-яё])моч[аеиу](?![а-яё])|urine|\bmchc?\b|\brdw|\bmpv\b|\bpdw\b|средн\S*\s+(содержани|концентраци)|ширин/i.test(line)) continue;
     const hits = LABS.map(l => [l, line.match(new RegExp(l.al, 'i'))]).filter(x => x[1]).sort((a, b) => a[1].index - b[1].index || b[1][0].length - a[1][0].length);
     if (!hits.length) continue;
     const [d, m] = hits[0]; if (items.some(i => i.t === d.id)) continue;
@@ -1106,7 +1107,7 @@ function labResult(rec, p) {
     } catch (e) { $('#lai').innerHTML = `<div class="warn">${esc(e.message)}</div><button class="btn block" id="laibtn2">Попробовать ещё раз</button>`; $('#laibtn2').onclick = () => views.labs(rec.id); }
   };
 }
-const labCtx = (p, rec) => JSON.stringify([p.sex, p.age, p.conds, p.allergies, rec.note || '']);
+const labCtx = (p, rec) => JSON.stringify([p.sex, p.age, p.height, p.weight, p.conds, p.allergies, p.budget, p.per, p.people, p.city, p.style, rec.note || '']);
 const saveRec = rec => store.set('labs', store.get('labs', []).map(r => r.id === rec.id ? rec : r));
 function labAiHtml(m) {
   const {html, used} = withSources(m.content, m.refs || {});
