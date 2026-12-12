@@ -281,7 +281,8 @@ function systemChat(p, refs = []) {
 6. Питание только халяль: никакой свинины, алкоголя (в том числе в рецептах), свиного желатина и крови; мясо и птица - с маркировкой «халяль».
 7. Учитывай анкету человека: болезни, аллергии, бюджет, город и как ему удобно питаться (готовит сам, покупает готовое или смешанно). Если ограничения разных болезней противоречат друг другу - скажи об этом и посоветуй согласовать с врачом.
 8. Предлагай сначала самые бюджетные продукты.
-9. В конце коротко: «Это не замена консультации врача».
+9. Ничего не придумывай от себя: только то, что есть в базе знаний и найденных исследованиях. После ответа ты сам проверишь его на ошибки.
+10. В конце коротко: «Это не замена консультации врача».
 
 АНКЕТА ЧЕЛОВЕКА:
 ${profileText(p)}
@@ -436,6 +437,7 @@ const views = {
         <a class="card big" href="#/ai"><span class="e">💬</span>ИИ-помощник<br><span class="s">с источниками</span></a>
       </div>
       <a class="card" href="#/style"><div class="t">🍽 Стратегия питания</div><div class="s">${STYLE[p.style] ? STYLE[p.style][0] + ' ' + STYLE[p.style][1] + ' - открыть план' : 'Готовить самому или покупать готовое? Ответьте на 4 вопроса - составим план под вас'}</div></a>
+      <a class="card" href="#/labs"><div class="t">🧪 Мои анализы</div><div class="s">Добавьте анализы вручную или фото бланка - объясним простыми словами, что в норме, что изменилось и что делать</div></a>
       <a class="card" href="#/help"><div class="t">📖 Инструкция</div><div class="s">Как пользоваться приложением, чтобы получить максимум пользы - пошагово и простыми словами</div></a>
       ${filled(p) ? '<a class="btn gray block" href="#/talk">🎤 Рассказать о себе заново</a>' : ''}
       <a class="card" href="#/sources"><div class="t">📚 Доказательная база</div><div class="s">${Object.keys(SRC).length} источников: клинические рекомендации РФ, ВОЗ, обзоры Cochrane, ESPEN, ADA, ESC, KDIGO и др. ИИ дополнительно ищет свежие обзоры в PubMed.</div></a>
@@ -623,9 +625,11 @@ const views = {
         const nf = Object.keys(refs).length;
         $('#aist').textContent = nf ? `📚 Нашёл научных работ: ${nf}. Сверяю с клиническими рекомендациями и готовлю ответ...` : '✍️ Готовлю ответ по клиническим рекомендациям...';
         const hist = c.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(({role, content}) => ({role, content}));
-        const out = await askAI(systemChat(profile(), Object.values(refs)), hist, false);
-        const used = withSources(out, refs).used.filter(k => refs[k]);
-        c.push({role: 'assistant', content: out, refs: Object.fromEntries(used.map(k => [k, refs[k]]))}); store.set('chat', c.slice(-30));
+        const sys = systemChat(profile(), Object.values(refs)), draft = await askAI(sys, hist, false);
+        $('#aist').textContent = '🧐 Проверяю ответ: ищу ошибки и сверяю с источниками...';
+        const chk = await selfCheck(sys, hist, draft);
+        const used = withSources(chk.text, refs).used.filter(k => refs[k]);
+        c.push({role: 'assistant', content: chk.text, refs: Object.fromEntries(used.map(k => [k, refs[k]])), issues: chk.issues, checked: chk.checked}); store.set('chat', c.slice(-30));
       } catch (e) { c.push({role: 'error', content: e.message}); }
       views.ai(); window.scrollTo(0, document.body.scrollHeight);
       const last = $$('.msg.a'); if (last.length) last[last.length - 1].scrollIntoView({block: 'start'});
@@ -671,7 +675,8 @@ const views = {
       ${step(5, 'Откройте меню на день, неделю или месяц', ['Вкладка <b>📅 Меню</b>. Сверху выберите срок: на день, на неделю или на месяц.', 'Вверху - ваша норма: калории, белки, жиры, углеводы, соль.', 'Ниже - стоимость в вашем городе и укладываемся ли в бюджет.', 'Нажмите на любое блюдо - откроется рецепт.', 'Не нравится меню - нажмите <b>«Другое меню»</b>. Нужна бумага - <b>«Печать»</b>.', 'Внизу - советы по вашим болезням со ссылками на рекомендации.'], ['#/menu', '📅 Меню'])}
       ${step(6, 'Купите продукты по списку', ['В меню нажмите <b>🛒 Покупки</b>.', 'Список уже посчитан на выбранный срок и количество человек, с примерной ценой.', 'Цены в вашем магазине другие? Впишите свои в ⚙️ Настройках - всё пересчитается.'], ['#/shop', '🛒 Покупки'])}
       ${step(7, 'Готовьте по пошаговым рецептам', ['Вкладка <b>🥣 Рецепты</b>. Есть поиск и фильтр «подходит мне».', 'Кнопками − и + выберите число порций - граммы пересчитаются.', 'Отмечайте шаги галочкой «Сделано», чтобы не сбиться.'], ['#/recipes', '🥣 Рецепты'])}
-      ${step(8, 'Спрашивайте ИИ-помощника', ['Вкладка <b>💬 ИИ</b>. Пишите или нажмите 🎤 и спросите голосом. Например: «Можно ли мне виноград при диабете?»', 'ИИ знает вашу анкету и отвечает по клиническим рекомендациям, обзорам Cochrane и исследованиям PubMed.', 'Номера [1], [2] в ответе - это ссылки на доказательства. Нажмите <b>«📚 Показать источники»</b> под ответом, чтобы увидеть, откуда взята информация.', 'Ответ ИИ - подсказка, а не назначение. Лекарства меняет только врач.'], ['#/ai', '💬 Спросить ИИ'])}
+      ${step(8, 'Спрашивайте ИИ-помощника', ['Вкладка <b>💬 ИИ</b>. Пишите или нажмите 🎤 и спросите голосом. Например: «Можно ли мне виноград при диабете?»', 'ИИ знает вашу анкету и отвечает по клиническим рекомендациям, обзорам Cochrane и исследованиям PubMed.', 'Перед ответом ИИ сам проверяет свой черновик: ищет ошибки и сверяет с источниками. Что он исправил - видно по кнопке «🔍 Проверка ответа».', 'Номера [1], [2] в ответе - это ссылки на доказательства. Нажмите <b>«📚 Показать источники»</b> под ответом, чтобы увидеть, откуда взята информация.', 'Ответ ИИ - подсказка, а не назначение. Лекарства меняет только врач.'], ['#/ai', '💬 Спросить ИИ'])}
+      ${step(9, 'Добавляйте анализы', ['Вкладка <b>🧪 Анализы</b> → <b>«Добавить анализы»</b>.', 'Сфотографируйте бланк, вставьте текст или введите показатели вручную. Обязательно сверьте цифры с бланком.', 'Если на бланке есть норма (референсный интервал) - впишите её: у каждой лаборатории нормы немного свои.', 'Приложение покажет: ✅ норма, ⬆️ выше, ⬇️ ниже, и что изменилось с прошлого раза.', 'Нажмите <b>«Разобрать с ИИ»</b> - он простыми словами объяснит, что это значит и что делать, и сам проверит свой ответ по источникам.', 'Опасные значения подсвечиваются красным - тогда сразу звоните врачу.'], ['#/labs', '🧪 Открыть анализы'])}
       <h2>Как получить максимум пользы</h2>
       <ul class="plain">
         <li>✅ Взвешивайтесь раз в 1-2 недели и обновляйте вес в анкете - норма пересчитается.</li>
@@ -796,11 +801,319 @@ function dayHtml(day, i, n) {
   return `<details class="day" ${i === 0 ? 'open' : ''}><summary><b>${title}</b><span class="muted small"> ${r0(sum.kcal)} ккал · Б${r0(sum.p)} Ж${r0(sum.f)} У${r0(sum.c)} · ${rub(sum.cost)}</span></summary>
     ${day.map(x => `<a class="meal" href="#/r/${x.d.id}"><span class="sl">${x.slot}</span><span class="dn">${esc(x.d.n)}</span><span class="muted small">${x.k !== 1 ? 'порция ×' + String(x.k).replace('.', ',') + ' · ' : ''}${r0(x.n.kcal)} ккал · ${rub(x.n.cost)}</span></a>`).join('')}</details>`;
 }
+// ---------- Самопроверка ответов ИИ ----------
+const REVIEW = `ПРОВЕРКА ОТВЕТА. Сейчас ты - строгий врач-рецензент. Перечитай последний ответ ассистента и придирчиво найди в нём минусы (в черновиках обычно есть хотя бы одна неточность, утверждение без источника или пропуск важного - но не выдумывай проблем, которых нет):
+1. Есть ли утверждения, цифры или советы, которых НЕТ в базе знаний, справочнике и найденных исследованиях ниже? Есть ли неверные ключи источников? Такое удали или исправь по источникам. Ничего не добавляй от себя.
+2. Противоречит ли ответ анкете: болезням, аллергиям, халяль, бюджету, тому, как человеку удобно питаться?
+3. Есть ли опасное: диагноз, назначение или отмена лекарств, дозы добавок без врача, пропущенные тревожные симптомы или опасные значения?
+4. Совпадают ли цифры (граммы, калории, нормы) с источниками?
+5. Понятно ли простому человеку и не пропущено ли важное, о чём спросили?
+Затем перепроверь ещё раз и напиши исправленный полный итоговый ответ в том же формате и по тем же правилам (Markdown, ключи источников в квадратных скобках, простой язык).
+Верни ТОЛЬКО JSON: {"issues": ["коротко: какой минус нашёл и что исправил", ...], "answer": "исправленный полный ответ"}. Если минусов нет - "issues": [] и тот же ответ.
+
+`;
+function looseJSON(out) {
+  const t = out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1);
+  for (const f of [x => x, x => x.replace(/\\'/g, "'"), x => x.replace(/\\'/g, "'").replace(/[\u0000-\u001f]/g, c => c === '\n' ? '\\n' : ' ')]) { try { return JSON.parse(f(t)); } catch (e) { /* следующий вариант */ } }
+  throw new Error('bad json');
+}
+async function selfCheck(system, hist, draft) {
+  try {
+    const out = await askAI(REVIEW + system, hist.concat([{role: 'assistant', content: draft}, {role: 'user', content: 'Проверь свой ответ выше по правилам ПРОВЕРКИ ОТВЕТА и верни JSON.'}]), true);
+    const j = looseJSON(out);
+    const answer = String(j.answer || '').trim();
+    if (answer.length > Math.min(200, draft.length / 3)) return {text: answer, issues: (Array.isArray(j.issues) ? j.issues : []).map(String).filter(Boolean).slice(0, 8), checked: true};
+  } catch (e) { /* черновик остаётся */ }
+  return {text: draft, issues: [], checked: false};
+}
+function checkHtml(m) {
+  if (m.checked === undefined) return '';
+  if (!m.checked) return '<div class="srcs muted">⚠️ Автопроверку ответа выполнить не удалось - это черновик, перепроверьте у врача.</div>';
+  return m.issues?.length ? `<details class="srcs"><summary>🔍 Проверка ответа: найдено и исправлено ${m.issues.length}</summary><ul class="plain">${m.issues.map(i => `<li>${esc(i)}</li>`).join('')}</ul></details>` : '<div class="srcs muted">🔍 Ответ проверен по источникам - ошибок не найдено.</div>';
+}
+
+// ---------- Анализы ----------
+const LABS = window.LABS || [], LAB = Object.fromEntries(LABS.map(l => [l.id, l]));
+const LAB_SETS = {'Общий анализ крови': ['hb', 'rbc', 'mcv', 'wbc', 'plt', 'esr'], 'Биохимия': ['glu', 'chol', 'alt', 'ast', 'bil', 'cre', 'urea', 'ua'], 'Холестерин': ['chol', 'ldl', 'hdl', 'tg'], 'Железо и витамины': ['ferr', 'fe', 'b12', 'vitd']};
+const ST = {ok: ['✅', 'норма', 'ok'], lo: ['⬇️', 'ниже нормы', 'lo'], hi: ['⬆️', 'выше нормы', 'hi'], unk: ['❔', 'не оценить', 'unk']};
+const num = x => x === '' || x == null ? null : (n => isFinite(n) ? n : null)(+String(x).replace(',', '.').replace(/\s/g, ''));
+const fmt = n => n == null ? '' : (+n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2)).toLocaleString('ru-RU');
+const fmtR = (a, b) => a != null && a > 0 && b != null && b < 999 ? `${fmt(a)} - ${fmt(b)}` : b != null && b < 999 ? `до ${fmt(b)}` : a != null ? `от ${fmt(a)}` : '';
+const labRecs = () => store.get('labs', []).sort((a, b) => a.date < b.date ? 1 : -1);
+const labKey = it => it.t || String(it.n || '').toLowerCase().trim();
+const labName = it => LAB[it.t]?.n || it.n || 'Показатель';
+const dateRu = d => d ? d.split('-').reverse().join('.') : '';
+
+function labEval(it, p) {
+  const d = LAB[it.t], v = num(it.v), age = +p.age, out = {d, v, st: 'unk', note: [], crit: false, range: ''};
+  if (v == null) { out.note.push('Нет значения.'); return out; }
+  const u = it.u || d?.u || '';
+  const f = !d ? null : u === d.u ? 1 : (d.u2 || []).find(x => x[0] === u)?.[1] ?? null;
+  const base = f == null ? null : v * f, lo = num(it.lo), hi = num(it.hi);
+  out.x = base ?? v;
+  if (lo != null || hi != null) {
+    out.L = [lo == null ? null : lo * (f ?? 1), hi == null ? null : hi * (f ?? 1)];
+    out.range = `норма вашей лаборатории: ${fmtR(lo, hi)} ${u}`;
+  } else if (d && base != null && !(age && age < 18)) {
+    const [a, b] = d.ref(p.sex, age);
+    out.L = [a, b]; out.range = `обычная норма для взрослых: ${fmtR(a, b)} ${d.u}`;
+    if (!p.sex && String(d.ref('m', 40)) !== String(d.ref('f', 40))) out.note.push('Укажите пол в анкете: у мужчин и женщин нормы разные (сейчас взята женская).');
+    if (p.conds.includes('pregnancy')) out.note.push('При беременности нормы другие - лучше впишите норму с бланка и обсудите с врачом.');
+  } else if (d && base == null) out.note.push(`Единицы «${u}» не совпадают с привычными (${[d.u, ...(d.u2 || []).map(x => x[0])].join(', ')}). Впишите норму с бланка - тогда сравню.`);
+  else if (d) out.note.push('Для детей и подростков нормы другие. Впишите норму с бланка.');
+  else out.note.push('Этого показателя нет в справочнике приложения. Впишите норму с бланка - тогда сравню.');
+  if (out.L) {
+    const [a, b] = out.L;
+    out.st = a != null && out.x < a ? 'lo' : b != null && b < 999 && out.x > b ? 'hi' : 'ok';
+    if (out.st === 'lo' && a > 0) out.pct = r0((a - out.x) / a * 100);
+    if (out.st === 'hi' && b > 0) out.pct = r0((out.x - b) / b * 100);
+  }
+  if (d && base != null) {
+    const tg = d.target?.(p);
+    if (tg && base > tg[0]) { out.note.push(tg[1] + ' - у вас выше цели.'); if (out.st === 'ok') { out.st = 'hi'; out.target = true; } }
+    const bd = d.band?.(base); if (bd) out.note.push(bd);
+    const [c0, c1] = d.crit || [];
+    if ((c0 != null && base <= c0) || (c1 != null && base >= c1)) out.crit = true;
+  }
+  out.mean = out.st === 'ok' ? 'Показатель в пределах нормы.' : out.st === 'unk' ? '' : (out.st === 'lo' ? d?.lo : d?.hi) || `Значение ${ST[out.st][1]}. Покажите результат врачу - он скажет, важно ли это именно для вас.`;
+  out.todo = out.st === 'lo' ? d?.doLo || '' : out.st === 'hi' ? d?.doHi || '' : '';
+  return out;
+}
+function labPrev(rec, it) {
+  const k = labKey(it);
+  for (const r of labRecs()) if (r.id !== rec.id && r.date < rec.date) { const x = r.items.find(i => labKey(i) === k && num(i.v) != null); if (x) return {r, it: x}; }
+  return null;
+}
+function labTrend(rec, it, e, p) {
+  const pr = labPrev(rec, it); if (!pr) return '';
+  const pe = labEval(pr.it, p), dist = (x, L) => !L ? 0 : L[0] != null && x < L[0] ? L[0] - x : L[1] != null && L[1] < 999 && x > L[1] ? x - L[1] : 0;
+  const same = (pr.it.u || '') === (it.u || '') || (pe.x != null && e.d && pr.it.t === it.t);
+  if (!same || e.x == null || pe.x == null) return `<div class="small muted">Раньше (${dateRu(pr.r.date)}): ${esc(pr.it.v)} ${esc(pr.it.u || '')}</div>`;
+  const ch = pe.x ? r0((e.x - pe.x) / Math.abs(pe.x) * 100) : 0, d0 = dist(pe.x, e.L), d1 = dist(e.x, e.L);
+  const verdict = !e.L ? '' : d1 === 0 && d0 > 0 ? ' - вернулся в норму 👍' : d1 === 0 ? ' - в норме, как и раньше' : d1 < d0 ? ' - стало лучше, ближе к норме 👍' : d1 > d0 ? ' - стало хуже, дальше от нормы' : '';
+  return `<div class="small trend">Было ${dateRu(pr.r.date)}: <b>${esc(pr.it.v)}</b> → сейчас <b>${esc(it.v)}</b> ${esc(it.u || '')} ${ch > 0 ? '↑' : ch < 0 ? '↓' : '='} ${Math.abs(ch)}%${verdict}</div>`;
+}
+function labItemHtml(rec, it, e, p) {
+  const s = ST[e.st], d = e.d;
+  const cHint = e.st !== 'ok' && e.st !== 'unk' && d && (e.st === 'lo' ? d.cLo : d.cHi);
+  return `<div class="lab ${s[2]}${e.crit ? ' crit' : ''}">
+    <div class="lh"><span>${s[0]} <b>${esc(labName(it))}</b></span><span class="lv">${esc(it.v)} ${esc(it.u || '')}</span></div>
+    <div class="small"><span class="badge ${s[2]}">${e.target ? 'выше цели при вашей болезни' : s[1] + (e.pct ? ' на ' + e.pct + '%' : '')}</span> ${e.range ? '<span class="muted">' + esc(e.range) + '</span>' : ''}</div>
+    ${e.crit ? '<div class="warn small"><b>Опасное значение.</b> Свяжитесь с врачом сегодня. Если плохо себя чувствуете - звоните 103.</div>' : ''}
+    ${e.mean ? `<p><b>Что это значит:</b> ${esc(e.mean)}</p>` : ''}${e.note.map(n => `<p class="small">ℹ️ ${esc(n)}</p>`).join('')}
+    ${e.todo ? `<p><b>Что делать:</b> ${esc(e.todo)}</p>` : ''}
+    ${cHint && cond[cHint] && !p.conds.includes(cHint) ? `<p class="small muted">Если врач подтвердит «${esc(cond[cHint].n)}», отметьте это в <a href="#/profile">анкете</a> - меню подстроится.</p>` : ''}
+    ${labTrend(rec, it, e, p)}</div>`;
+}
+function labSummary(evs) {
+  const c = k => evs.filter(e => e.st === k).length;
+  return `✅ в норме: ${c('ok')} · ⬆️ выше: ${c('hi')} · ⬇️ ниже: ${c('lo')}${c('unk') ? ' · ❔ не оценить: ' + c('unk') : ''}`;
+}
+function systemLabExtract() {
+  return `Ты извлекаешь результаты лабораторных анализов из текста бланка (текст может быть распознан с фото с ошибками). Верни ТОЛЬКО JSON:
+{"date": "ГГГГ-ММ-ДД" или null, "lab": "название лаборатории" или null, "items": [{"test_id": "id из списка" или null, "name": "название как на бланке", "value": число, "unit": "единицы как на бланке", "ref_low": число или null, "ref_high": число или null}]}
+Правила: бери ТОЛЬКО числа, которые есть в тексте, ничего не придумывай и не округляй. Норма (референсный интервал) - как на бланке: «4,0-9,0» → ref_low 4, ref_high 9; «<5» или «до 5» → ref_low null, ref_high 5. Если не уверен в показателе - пропусти его. Запятую в числах заменяй на точку.
+Список известных показателей (test_id: название, единицы):
+${LABS.map(l => `${l.id}: ${l.n}, ${[l.u, ...(l.u2 || []).map(x => x[0])].join(' / ')}`).join('\n')}`;
+}
+function normUnit(d, u) {
+  if (!d || !u) return u || '';
+  const n = s => s.toLowerCase().replace(/\s|\.|\*|\^/g, '').replace('mmol/l', 'ммоль/л').replace('umol/l', 'мкмоль/л').replace('µ', 'мк').replace('g/l', 'г/л').replace('u/l', 'ед/л').replace('mg/dl', 'мг/дл').replace('ng/ml', 'нг/мл').replace('pg/ml', 'пг/мл');
+  return [d.u, ...(d.u2 || []).map(x => x[0])].find(x => n(x) === n(u) || n(x).replace(/[×x]?10/, '') === n(u).replace(/[×x]?10/, '')) || u;
+}
+function localLabParse(text) {
+  const items = [];
+  for (const line of text.split(/\n|;/)) {
+    const d = LABS.find(l => new RegExp(l.al, 'i').test(line)); if (!d || items.some(i => i.t === d.id)) continue;
+    const m = line.match(new RegExp(d.al, 'i')), rest = line.slice(m.index + m[0].length).replace(/\(\s*[a-z0-9]{2,6}\s*\)/gi, ' ').replace(/[×x*]\s*10\s*[\^]?\s*[0-9¹²⁹]+/gi, ' ');
+    const v = rest.match(/-?\d+(?:[.,]\d+)?/); if (!v) continue;
+    const after = rest.slice(v.index + v[0].length), rg = after.match(/(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)/), up = after.match(/(?:<|до|менее)\s*(\d+(?:[.,]\d+)?)/i);
+    const u = [d.u, ...(d.u2 || []).map(x => x[0])].find(x => line.toLowerCase().replace(/\s/g, '').includes(x.toLowerCase().replace(/\s/g, ''))) || d.u;
+    items.push({t: d.id, n: d.n, v: v[0].replace(',', '.'), u, lo: rg ? rg[1].replace(',', '.') : '', hi: rg ? rg[2].replace(',', '.') : up ? up[1].replace(',', '.') : ''});
+  }
+  return {items};
+}
+async function extractLabs(text) {
+  try {
+    const out = await askAI(systemLabExtract(), [{role: 'user', content: text.slice(0, 5500)}], true);
+    const j = looseJSON(out);
+    const items = (j.items || []).filter(i => num(i.value) != null && (text.includes(String(i.value)) || text.includes(String(i.value).replace('.', ',')))).map(i => {
+      const d = LAB[i.test_id];
+      return {t: d ? d.id : '', n: d ? d.n : String(i.name || ''), v: String(i.value), u: normUnit(d, String(i.unit || '')) || d?.u || '', lo: num(i.ref_low) ?? '', hi: num(i.ref_high) ?? ''};
+    });
+    if (items.length) return {items, date: /^\d{4}-\d\d-\d\d$/.test(j.date || '') ? j.date : '', lab: j.lab || '', ai: true};
+  } catch (e) { /* локальный разбор */ }
+  return Object.assign(localLabParse(text), {ai: false});
+}
+let tessP = null;
+function ocr(file, onp) {
+  tessP = tessP || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => { tessP = null; no(new Error('Не удалось загрузить распознавание текста. Проверьте интернет.')); }; document.head.appendChild(s); });
+  return tessP.then(() => window.Tesseract.recognize(file, 'rus+eng', {logger: m => m.status === 'recognizing text' && onp(r0(m.progress * 100))})).then(r => r.data.text);
+}
+function systemLabs(p, rec, evs, refs) {
+  const bad = evs.filter(e => e.st === 'lo' || e.st === 'hi'), rel = new Set(p.conds.concat(bad.map(e => e.st === 'lo' ? e.d?.cLo : e.d?.cHi).filter(Boolean)));
+  const keys = new Set(bad.flatMap(e => e.d?.src || []).concat(['medline_labs']));
+  const kn = CONDS.filter(c => rel.has(c.id)).map(c => `### ${c.n} - ${c.diet}\n` + (c.tips || []).map(t => `- ${t[0]} [src:${t[1]}]`).join('\n') + `\n- Избегать: ${c.avoid}`).join('\n\n');
+  return `Ты - врач приложения «${APP_NAME}». Объясни результаты анализов так, чтобы понял даже школьник 12 лет: короткие предложения, простые слова, сравнения из жизни. Сложный термин - объясни в скобках. Обращайся на «вы». По-русски, Markdown.
+
+ПРАВИЛА:
+1. Статус каждого показателя (норма / выше / ниже / не оценить) уже посчитан программой по норме лаборатории или обычной норме для взрослых. НЕ меняй статусы и НЕ придумывай свои нормы. «Не оценить» - честно скажи, что для оценки нужна норма с бланка.
+2. Формат ответа:
+## Главное
+2-3 предложения: в целом что видно.
+## ⚠️ Срочно
+Только если есть показатели с пометкой ОПАСНО: что сделать сегодня (врач, 103 при плохом самочувствии).
+## Что в норме
+Коротко списком.
+## Что отличается от нормы и что это значит
+Для каждого: что это за показатель (одно простое сравнение), что значит отклонение, частые причины словами «так бывает при...» - без диагноза.
+## Что изменилось с прошлого раза
+Только если есть динамика.
+## Что делать
+Питание с учётом анкеты (болезни, аллергии, халяль, бюджет), к какому врачу обратиться, когда пересдать, какие анализы обсудить с врачом.
+3. Одно отклонение - ещё не болезнь: анализ может быть неточным, на него влияют еда, нагрузки, лекарства, болезни. Диагноз ставит только врач.
+4. Не назначай и не отменяй лекарства, не называй дозы витаминов и добавок - только «обсудите с врачом».
+5. Каждое медицинское утверждение помечай ключом источника [src:ключ] или [pmНОМЕР] ТОЛЬКО из списков ниже. Ничего не придумывай от себя: если в справочнике и источниках этого нет - не пиши.
+6. Питание только халяль.
+7. В конце: «Это не диагноз и не замена консультации врача.»
+
+АНКЕТА:
+${profileText(p)}
+
+АНАЛИЗЫ от ${dateRu(rec.date)}${rec.lab ? ', лаборатория: ' + rec.lab : ''}${rec.note ? '\nПримечание человека: ' + rec.note : ''}:
+${rec.items.map((it, i) => { const e = evs[i], pr = labPrev(rec, it); return `- ${labName(it)}: ${it.v} ${it.u || ''}; статус: ${e.target ? 'в пределах обычной нормы, но выше цели при болезни человека' : ST[e.st][1]}${e.pct ? ' на ' + e.pct + '%' : ''}${e.crit ? '; ОПАСНО' : ''}${e.range ? '; ' + e.range : ''}${e.note.length ? '; примечания: ' + e.note.join(' ') : ''}${pr ? `; раньше (${dateRu(pr.r.date)}): ${pr.it.v} ${pr.it.u || ''}` : ''}`; }).join('\n')}
+
+СПРАВОЧНИК ПО ОТКЛОНЕНИЯМ:
+${bad.filter(e => e.d).map(e => `${e.d.n}: ${e.st === 'lo' ? e.d.lo || '' : e.d.hi || ''} Что делать: ${e.st === 'lo' ? e.d.doLo || '' : e.d.doHi || ''} Источники: ${e.d.src.map(k => '[src:' + k + ']').join(' ')}`).join('\n') || 'Отклонений нет.'}
+
+НАЙДЕННЫЕ ИССЛЕДОВАНИЯ:
+${Object.values(refs).map(r => `[pm${r.pmid}] ${r.type}, ${r.y}. ${r.t}\nВыводы: ${r.abs || 'нет аннотации'}`).join('\n\n') || 'нет'}
+
+БАЗА ЗНАНИЙ ПО БОЛЕЗНЯМ:
+${kn || 'нет'}
+
+СПИСОК ИСТОЧНИКОВ (ключ: название):
+${[...keys].concat(CONDS.filter(c => rel.has(c.id)).flatMap(c => (c.tips || []).map(t => t[1]))).filter((k, i, a) => SRC[k] && a.indexOf(k) === i).map(k => k + ': ' + SRC[k].t).join('\n')}`;
+}
+
+views.labs = function (id, mode) {
+  setTab('labs');
+  const p = profile(), recs = labRecs();
+  if (id === 'new' || mode === 'edit') return labForm(recs.find(r => r.id === id));
+  if (id === 'trend') return labTrendView(recs, p);
+  const rec = recs.find(r => r.id === id);
+  if (rec) return labResult(rec, p);
+  app.innerHTML = `<h1>🧪 Мои анализы</h1>
+    <p class="muted">Добавьте результаты анализов - вручную, фото бланка или текстом. Приложение сравнит их с нормой, покажет, что изменилось с прошлого раза, и простыми словами объяснит, что это значит и что делать.</p>
+    <a class="btn block" href="#/labs/new">➕ Добавить анализы</a>
+    ${recs.length > 1 ? '<a class="btn gray block" href="#/labs/trend">📈 Динамика: как менялись показатели</a>' : ''}
+    ${recs.map(r => { const evs = r.items.map(it => labEval(it, p)); return `<a class="card" href="#/labs/${r.id}"><div class="t">📄 ${dateRu(r.date)}${r.lab ? ' · ' + esc(r.lab) : ''}${evs.some(e => e.crit) ? ' <span class="badge hi">⚠️ срочно</span>' : ''}</div><div class="s">${r.items.length} показ. · ${labSummary(evs)}</div></a>`; }).join('') || '<div class="hint">Пока анализов нет. Нажмите «Добавить анализы».</div>'}
+    <div class="hint"><b>Как сдавать анализы правильно:</b><ul class="plain"><li>Кровь - утром натощак: 8-14 часов без еды, можно пить простую воду.</li><li>За 1-2 дня - без тяжёлых тренировок и жирной еды.</li><li>Лучше сдавать в одной лаборатории - так удобнее сравнивать.</li><li>Скажите врачу, какие лекарства и витамины принимаете.</li></ul></div>
+    <p class="muted small">Анализы хранятся только на вашем телефоне. Текст анализов отправляется в GigaChat только когда вы нажимаете «Разобрать с ИИ» или распознаёте бланк.</p>${DISCLAIMER}`;
+};
+function labForm(old) {
+  const rec = old ? JSON.parse(JSON.stringify(old)) : {id: Date.now().toString(36), date: new Date().toISOString().slice(0, 10), lab: '', note: '', items: []};
+  const opts = cur => `<option value="">- другой показатель -</option>` + window.LAB_GROUPS.map(g => `<optgroup label="${g}">${LABS.filter(l => l.g === g).map(l => `<option value="${l.id}" ${cur === l.id ? 'selected' : ''}>${esc(l.n)}</option>`).join('')}</optgroup>`).join('');
+  const units = it => { const d = LAB[it.t]; if (!d) return `<input class="u" value="${esc(it.u)}" placeholder="ед.">`; const us = [d.u, ...(d.u2 || []).map(x => x[0])]; if (it.u && !us.includes(it.u)) us.push(it.u); return `<select class="u">${us.map(u => `<option ${u === (it.u || d.u) ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>`; };
+  const rowsHtml = () => rec.items.map((it, i) => `<div class="lrow" data-i="${i}"><div class="row"><select class="t">${opts(it.t)}</select><button class="btn gray sm del" title="Удалить">✕</button></div>
+    ${it.t ? '' : `<input class="n" value="${esc(it.n)}" placeholder="Название, как на бланке">`}
+    <div class="row"><input class="v" inputmode="decimal" value="${esc(it.v)}" placeholder="Результат">${units(it)}</div>
+    <div class="row small"><span class="muted">Норма с бланка:</span><input class="lo" inputmode="decimal" value="${esc(it.lo)}" placeholder="от"><input class="hi" inputmode="decimal" value="${esc(it.hi)}" placeholder="до"></div></div>`).join('') || '<p class="muted">Показателей пока нет - распознайте бланк или добавьте вручную.</p>';
+  app.innerHTML = `<h1>${old ? '✏️ Изменить анализы' : '➕ Новые анализы'}</h1>
+    <div class="labform"><label>Дата сдачи<input type="date" id="ldate" value="${rec.date}"></label><label>Лаборатория<input id="llab" value="${esc(rec.lab)}" placeholder="необязательно"></label></div>
+    <details class="card" ${old ? '' : 'open'}><summary class="t">📷 Быстро заполнить из бланка</summary>
+      <label class="btn gray block">📷 Фото бланка<input type="file" id="lphoto" accept="image/*" hidden></label>
+      <p class="muted small">Фото распознаётся прямо на телефоне. Снимайте ровно, при хорошем свете, чтобы цифры были чёткими.</p>
+      <textarea id="ltext" rows="4" placeholder="Или вставьте текст анализов (из письма, PDF, приложения лаборатории), или надиктуйте: «гемоглобин 115, ферритин 9, норма от 15 до 150»"></textarea>
+      <div class="row"><button class="btn gray" id="lmic">🎤</button><button class="btn" id="lparse">🔎 Найти показатели</button></div><div id="lst" class="muted small"></div></details>
+    <h2>Показатели</h2><div class="muted small">Проверьте цифры и единицы! Если на бланке есть норма (референсный интервал) - впишите её: у каждой лаборатории нормы немного свои.</div>
+    <div id="lrows"></div>
+    <div class="row"><button class="btn gray" id="ladd">➕ Показатель</button>${Object.keys(LAB_SETS).map(k => `<button class="btn gray sm lset">${k}</button>`).join('')}</div>
+    <label>Примечание (самочувствие, лекарства, беременность)<textarea id="lnote" rows="2">${esc(rec.note)}</textarea></label>
+    <button class="btn block" id="lsave">💾 Сохранить и посмотреть результат</button>`;
+  const sync = () => $$('.lrow').forEach(r => { const it = rec.items[+r.dataset.i]; it.v = r.querySelector('.v').value.trim(); it.u = r.querySelector('.u').value.trim(); it.lo = r.querySelector('.lo').value.trim(); it.hi = r.querySelector('.hi').value.trim(); const n = r.querySelector('.n'); if (n) it.n = n.value.trim(); });
+  const draw = () => {
+    $('#lrows').innerHTML = rowsHtml();
+    $$('.lrow .t').forEach(s => s.onchange = () => { sync(); const it = rec.items[+s.closest('.lrow').dataset.i]; it.t = s.value; it.n = LAB[s.value]?.n || ''; it.u = LAB[s.value]?.u || ''; draw(); });
+    $$('.lrow .del').forEach(b => b.onclick = () => { sync(); rec.items.splice(+b.closest('.lrow').dataset.i, 1); draw(); });
+  };
+  const addItems = list => { sync(); list.forEach(it => { const i = rec.items.findIndex(x => it.t && x.t === it.t); if (i >= 0 && !rec.items[i].v) rec.items[i] = it; else if (i < 0) rec.items.push(it); }); draw(); };
+  draw();
+  micButton($('#ltext'), $('#lmic'), $('#lst')); $('#lmic').innerHTML = '🎤';
+  $('#ladd').onclick = () => addItems([{t: '', n: '', v: '', u: '', lo: '', hi: ''}]);
+  $$('.lset').forEach(b => b.onclick = () => addItems(LAB_SETS[b.textContent].map(t => ({t, n: LAB[t].n, v: '', u: LAB[t].u, lo: '', hi: ''}))));
+  const parse = async text => {
+    if (!text.trim()) return;
+    $('#lst').textContent = '🔎 Ищу показатели в тексте...'; $('#lparse').disabled = true;
+    const r = await extractLabs(text); $('#lparse').disabled = false;
+    if (r.date) $('#ldate').value = r.date; if (r.lab && !$('#llab').value) $('#llab').value = r.lab;
+    addItems(r.items);
+    $('#lst').textContent = r.items.length ? `Нашёл показателей: ${r.items.length}${r.ai ? '' : ' (ИИ недоступен - разобрал по ключевым словам)'}. Обязательно сверьте цифры с бланком.` : 'Не нашёл показателей. Попробуйте другое фото или добавьте вручную.';
+  };
+  $('#lparse').onclick = () => parse($('#ltext').value);
+  $('#lphoto').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    $('#lst').textContent = '📷 Распознаю текст на фото (первый раз загрузка ~10-20 секунд)...';
+    try { const t = await ocr(f, n => { $('#lst').textContent = `📷 Распознаю текст: ${n}%`; }); $('#ltext').value = t; await parse(t); }
+    catch (err) { $('#lst').textContent = '❌ ' + err.message + ' Можно вставить текст или ввести показатели вручную.'; }
+  };
+  $('#lsave').onclick = () => {
+    sync(); rec.items = rec.items.filter(it => it.v !== '' && (it.t || it.n));
+    if (!rec.items.length) { $('#lst').textContent = ''; alert('Добавьте хотя бы один показатель с результатом.'); return; }
+    rec.date = $('#ldate').value || rec.date; rec.lab = $('#llab').value.trim(); rec.note = $('#lnote').value.trim();
+    if (old && JSON.stringify(old.items) !== JSON.stringify(rec.items)) rec.ai = null;
+    store.set('labs', store.get('labs', []).filter(r => r.id !== rec.id).concat([rec])); location.hash = '#/labs/' + rec.id;
+  };
+}
+function labResult(rec, p) {
+  const evs = rec.items.map(it => labEval(it, p)), crit = rec.items.filter((it, i) => evs[i].crit);
+  const order = i => evs[i].crit ? 0 : evs[i].st === 'ok' ? 3 : evs[i].st === 'unk' ? 2 : 1;
+  const idx = rec.items.map((_, i) => i).sort((a, b) => order(a) - order(b));
+  const srcs = [...new Set(evs.filter(e => e.st === 'lo' || e.st === 'hi').flatMap(e => e.d?.src || []))];
+  app.innerHTML = `<h1>🧪 Анализы от ${dateRu(rec.date)}</h1>${rec.lab ? `<p class="muted">${esc(rec.lab)}</p>` : ''}
+    ${crit.length ? `<div class="warn"><b>⚠️ Есть опасные значения:</b> ${crit.map(it => esc(labName(it))).join(', ')}. Свяжитесь с врачом сегодня. При плохом самочувствии (сильная слабость, боль в груди, спутанность сознания, обморок) - звоните 103.</div>` : ''}
+    <div class="card"><div class="t">Итог</div><div>${labSummary(evs)}</div></div>
+    <div id="lai">${rec.ai ? labAiHtml(rec.ai) : `<button class="btn block" id="laibtn">🤖 Разобрать с ИИ простыми словами</button><p class="muted small center">ИИ объяснит всё вместе, свяжет с вашей анкетой и проверит свой ответ по источникам.</p>`}</div>
+    <h2>Каждый показатель</h2>${idx.map(i => labItemHtml(rec, rec.items[i], evs[i], p)).join('')}
+    ${srcs.length ? sourcesHtml(srcs) : ''}
+    <div class="row"><a class="btn gray" href="#/labs/${rec.id}/edit">✏️ Изменить</a><button class="btn gray" id="ldel">🗑 Удалить</button><a class="btn gray" href="#/labs">Все анализы</a></div>
+    <p class="muted small">Нормы зависят от лаборатории, возраста, пола, беременности и лекарств. Если на бланке своя норма - она главнее. Одно отклонение - ещё не болезнь: диагноз ставит врач.</p>${DISCLAIMER}`;
+  $('#ldel').onclick = () => { if (confirm('Удалить эти анализы?')) { store.set('labs', store.get('labs', []).filter(r => r.id !== rec.id)); location.hash = '#/labs'; } };
+  const b = $('#laibtn'); if (!b) { const rb = $('#lredo'); if (rb) rb.onclick = () => { rec.ai = null; saveRec(rec); views.labs(rec.id); }; return; }
+  b.onclick = async () => {
+    $('#lai').innerHTML = '<div class="spinner"></div><p class="muted small center" id="aist">🔎 Ищу исследования по отклонениям...</p>';
+    try {
+      const bad = rec.items.filter((it, i) => evs[i].st === 'lo' || evs[i].st === 'hi').map((it, i) => labName(it) + ' ' + ST[evs[rec.items.indexOf(it)].st][1]);
+      let refs = {}; if (bad.length) { try { refs = await findEvidence('Питание и образ жизни при отклонениях в анализах: ' + bad.join(', ')); } catch (e) { refs = {}; } }
+      $('#aist').textContent = '✍️ Готовлю объяснение...';
+      const sys = systemLabs(p, rec, evs, refs), hist = [{role: 'user', content: 'Объясни мои анализы простыми словами: что в норме, что изменено, что это значит и что мне делать.'}];
+      const draft = await askAI(sys, hist, false);
+      $('#aist').textContent = '🧐 Проверяю ответ: ищу ошибки и сверяю с источниками...';
+      const chk = await selfCheck(sys, hist, draft);
+      const used = withSources(chk.text, refs).used.filter(k => refs[k]);
+      rec.ai = {content: chk.text, refs: Object.fromEntries(used.map(k => [k, refs[k]])), issues: chk.issues, checked: chk.checked};
+      saveRec(rec); views.labs(rec.id);
+    } catch (e) { $('#lai').innerHTML = `<div class="warn">${esc(e.message)}</div><button class="btn block" id="laibtn2">Попробовать ещё раз</button>`; $('#laibtn2').onclick = () => views.labs(rec.id); }
+  };
+}
+const saveRec = rec => store.set('labs', store.get('labs', []).map(r => r.id === rec.id ? rec : r));
+function labAiHtml(m) {
+  const {html, used} = withSources(m.content, m.refs || {});
+  return `<div class="msg a"><div class="t">🤖 Объяснение простыми словами</div>${html}${checkHtml(m)}${sourcesHtml(used, m.refs || {})}</div><button class="btn gray sm" id="lredo">🔄 Разобрать заново</button>`;
+}
+function labTrendView(recs, p) {
+  const asc = recs.slice().reverse(), keys = [...new Set(asc.flatMap(r => r.items.map(labKey)))];
+  const rows = keys.map(k => { const pts = asc.map(r => [r, r.items.find(i => labKey(i) === k)]).filter(x => x[1] && num(x[1].v) != null); return [k, pts]; }).filter(x => x[1].length > 1);
+  app.innerHTML = `<h1>📈 Динамика анализов</h1><p class="muted">Как менялись показатели от сдачи к сдаче. ✅ - норма, ⬆️ - выше, ⬇️ - ниже.</p>
+    ${rows.map(([k, pts]) => `<div class="card"><div class="t">${esc(labName(pts[0][1]))}</div><div class="trendrow">${pts.map(([r, it]) => `<span>${ST[labEval(it, p).st][0]} <b>${esc(it.v)}</b><br><span class="muted small">${dateRu(r.date)}</span></span>`).join('<span class="muted">→</span>')}</div>${labTrend(pts[pts.length - 1][0], pts[pts.length - 1][1], labEval(pts[pts.length - 1][1], p), p)}</div>`).join('') || '<div class="hint">Пока нет показателей, сданных больше одного раза.</div>'}
+    <a class="btn gray block" href="#/labs">← Все анализы</a>`;
+}
+
 function msgHtml(m) {
   if (m.role === 'user') return `<div class="msg u">${esc(m.content)}</div>`;
   if (m.role === 'error') return `<div class="warn">${esc(m.content)}</div>`;
   const {html, used} = withSources(m.content, m.refs || {});
-  return `<div class="msg a">${html}${sourcesHtml(used, m.refs || {})}</div>`;
+  return `<div class="msg a">${html}${checkHtml(m)}${sourcesHtml(used, m.refs || {})}</div>`;
 }
 function showIntake(o, text, ai, err) {
   const p = profile(), ch = [];

@@ -7,7 +7,7 @@ a{color:var(--blue)}
 .icon-btn{background:none;border:0;color:#fff;font-size:24px;text-decoration:none;padding:2px 8px;cursor:pointer}
 main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #dde3ea;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs a{flex:1;min-width:0;text-align:center;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-decoration:none;padding:6px 0}
+.tabs a{flex:1;min-width:0;text-align:center;font-size:9.5px;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-decoration:none;padding:6px 0}
 .tabs a span{display:block;font-size:22px}
 .tabs a.on{color:var(--blue);font-weight:700}
 h1{font-size:24px;margin:6px 0 12px}h2{font-size:20px;margin:22px 0 10px}h3{font-size:18px;margin:16px 0 8px}
@@ -98,3 +98,16 @@ ul.plain{padding-left:18px;margin:6px 0}ul.plain li{margin:6px 0}
 details.srcs summary{cursor:pointer;color:var(--blue);font-weight:600;padding:4px 0}
 details.srcs ol li{margin:6px 0}
 .badge.ev{font-size:11px;padding:1px 7px;background:#eef6ee;color:#2e7d32}
+
+.lab{background:#fff;border-radius:12px;padding:10px 12px;margin:10px 0;border-left:6px solid #9aa5b1;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.lab.ok{border-left-color:#2e7d32}.lab.hi,.lab.lo{border-left-color:#e0a800}.lab.crit{border-left-color:var(--red);background:#fff7f7}
+.lab .lh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.lab .lv{font-size:18px;font-weight:700;white-space:nowrap}
+.lab p{margin:6px 0}.badge.ok{background:#eef6ee;color:#2e7d32}.badge.hi,.badge.lo{background:var(--yel);color:#8a5a00}.badge.unk{background:#eef0f3;color:#555}
+.trend{background:var(--blue2);border-radius:8px;padding:5px 8px;margin-top:6px}
+.lrow{background:#fff;border:1px solid #d5dce6;border-radius:12px;padding:8px 10px;margin:8px 0}
+.lrow .row{flex-wrap:nowrap;margin:4px 0;gap:6px}.lrow .row .btn{flex:none}
+.lrow input,.lrow select,.labform input{font:inherit;font-size:16px;padding:9px;border:1px solid #cfd8e3;border-radius:10px;background:#fff;margin:3px 0;min-width:0;box-sizing:border-box}
+.lrow select.t{flex:1;width:auto}.lrow input.n{width:100%}.lrow input.v{flex:1 1 45%;width:auto;font-weight:700}.lrow .u{flex:1 1 45%;width:auto}
+.lrow .row.small input{flex:1 1 30%;width:auto}.lrow .row.small .muted{flex:none}
+.trendrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;text-align:center;margin:6px 0}
+.labform{display:flex;gap:8px}.labform label{flex:1;min-width:0}.labform input{width:100%}
