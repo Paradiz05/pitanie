@@ -838,7 +838,7 @@ const LAB_SETS = {'Общий анализ крови': ['hb', 'rbc', 'mcv', 'wb
 const ST = {ok: ['✅', 'норма', 'ok'], lo: ['⬇️', 'ниже нормы', 'lo'], hi: ['⬆️', 'выше нормы', 'hi'], unk: ['❔', 'не оценить', 'unk']};
 const num = x => x === '' || x == null ? null : (n => isFinite(n) ? n : null)(+String(x).replace(',', '.').replace(/\s/g, ''));
 const fmt = n => n == null ? '' : (+n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2)).toLocaleString('ru-RU');
-const fmtR = (a, b) => a != null && a > 0 && b != null && b < 999 ? `${fmt(a)} - ${fmt(b)}` : b != null && b < 999 ? `до ${fmt(b)}` : a != null ? `от ${fmt(a)}` : '';
+const fmtR = (a, b) => a != null && a > 0 && b != null ? `${fmt(a)} - ${fmt(b)}` : b != null ? `до ${fmt(b)}` : a != null ? `от ${fmt(a)}` : '';
 const labRecs = () => store.get('labs', []).sort((a, b) => a.date < b.date ? 1 : -1);
 const labKey = it => it.t || String(it.n || '').toLowerCase().trim();
 const labName = it => LAB[it.t]?.n || it.n || 'Показатель';
@@ -864,7 +864,7 @@ function labEval(it, p) {
   else out.note.push('Этого показателя нет в справочнике приложения. Впишите норму с бланка - тогда сравню.');
   if (out.L) {
     const [a, b] = out.L;
-    out.st = a != null && out.x < a ? 'lo' : b != null && b < 999 && out.x > b ? 'hi' : 'ok';
+    out.st = a != null && out.x < a ? 'lo' : b != null && out.x > b ? 'hi' : 'ok';
     if (out.st === 'lo' && a > 0) out.pct = r0((a - out.x) / a * 100);
     if (out.st === 'hi' && b > 0) out.pct = r0((out.x - b) / b * 100);
   }
@@ -877,8 +877,11 @@ function labEval(it, p) {
   }
   out.mean = out.st === 'ok' ? 'Показатель в пределах нормы.' : out.st === 'unk' ? '' : (out.st === 'lo' ? d?.lo : d?.hi) || `Значение ${ST[out.st][1]}. Покажите результат врачу - он скажет, важно ли это именно для вас.`;
   out.todo = out.st === 'lo' ? d?.doLo || '' : out.st === 'hi' ? d?.doHi || '' : '';
+  const alg = (p.allergies || []).filter(a => LAB_ALG[a] && LAB_ALG[a].test(out.todo));
+  if (alg.length) out.note.push(`У вас аллергия: ${alg.map(a => (window.ALLERGENS.find(x => x[0] === a) || [])[1]).join('; ')}. Такие продукты из совета ниже вам не подходят - выбирайте остальные.`);
   return out;
 }
+const LAB_ALG = {milk: /молок|молоч|творог|кефир|сыр|йогурт/i, lactose_a: /молок/i, egg: /яйц/i, fish: /рыб|скумбри|сельд|лосос|трески/i, gluten: /пшени|овс|овёс|хлеб|ячм|ржан|булгур|макарон/i, nuts: /орех|миндал/i, peanut: /арахис/i, citrus: /цитрус|апельсин|лимон|мандарин|грейпфрут/i, honey: /мёд|мед(?![а-яё])/i, cocoa: /какао|шоколад/i, tomato: /томат|помидор/i, celery: /зелень|петрушк|сельдере/i, birch: /яблок|груш|морков|миндал/i, soy: /(?<![а-яё])со[яюе](?![а-яё])|соев/i, sesame: /кунжут/i};
 function labPrev(rec, it) {
   const k = labKey(it);
   for (const r of labRecs()) if (r.id !== rec.id && r.date < rec.date) { const x = r.items.find(i => labKey(i) === k && num(i.v) != null); if (x) return {r, it: x}; }
@@ -886,7 +889,7 @@ function labPrev(rec, it) {
 }
 function labTrend(rec, it, e, p) {
   const pr = labPrev(rec, it); if (!pr) return '';
-  const pe = labEval(pr.it, p), dist = (x, L) => !L ? 0 : L[0] != null && x < L[0] ? L[0] - x : L[1] != null && L[1] < 999 && x > L[1] ? x - L[1] : 0;
+  const pe = labEval(pr.it, p), dist = (x, L) => !L ? 0 : L[0] != null && x < L[0] ? L[0] - x : L[1] != null && x > L[1] ? x - L[1] : 0;
   const same = (pr.it.u || '') === (it.u || '') || (pe.x != null && e.d && pr.it.t === it.t);
   if (!same || e.x == null || pe.x == null) return `<div class="small muted">Раньше (${dateRu(pr.r.date)}): ${esc(pr.it.v)} ${esc(pr.it.u || '')}</div>`;
   const ch = pe.x ? r0((e.x - pe.x) / Math.abs(pe.x) * 100) : 0, d0 = dist(pe.x, e.L), d1 = dist(e.x, e.L);
@@ -912,23 +915,29 @@ function labSummary(evs) {
 function systemLabExtract() {
   return `Ты извлекаешь результаты лабораторных анализов из текста бланка (текст может быть распознан с фото с ошибками). Верни ТОЛЬКО JSON:
 {"date": "ГГГГ-ММ-ДД" или null, "lab": "название лаборатории" или null, "items": [{"test_id": "id из списка" или null, "name": "название как на бланке", "value": число, "unit": "единицы как на бланке", "ref_low": число или null, "ref_high": число или null}]}
-Правила: бери ТОЛЬКО числа, которые есть в тексте, ничего не придумывай и не округляй. Норма (референсный интервал) - как на бланке: «4,0-9,0» → ref_low 4, ref_high 9; «<5» или «до 5» → ref_low null, ref_high 5. Если не уверен в показателе - пропусти его. Запятую в числах заменяй на точку.
+Правила: бери ТОЛЬКО числа, которые есть в тексте, ничего не придумывай и не округляй. Норма (референсный интервал) - как на бланке: «4,0-9,0» → ref_low 4, ref_high 9; «<5» или «до 5» → ref_low null, ref_high 5. Если не уверен в показателе - пропусти его. Показатели мочи и других жидкостей (не крови) не сопоставляй с показателями крови - для них test_id null. Запятую в числах заменяй на точку.
 Список известных показателей (test_id: название, единицы):
 ${LABS.map(l => `${l.id}: ${l.n}, ${[l.u, ...(l.u2 || []).map(x => x[0])].join(' / ')}`).join('\n')}`;
 }
+const unitKey = s => s.toLowerCase().replace(/\s|\.|\*|\^/g, '').replace('mmol/l', 'ммоль/л').replace('umol/l', 'мкмоль/л').replace('µ', 'мк').replace('g/l', 'г/л').replace('u/l', 'ед/л').replace('mg/dl', 'мг/дл').replace('ng/ml', 'нг/мл').replace('pg/ml', 'пг/мл').replace('nmol/l', 'нмоль/л').replace('fl', 'фл');
 function normUnit(d, u) {
   if (!d || !u) return u || '';
-  const n = s => s.toLowerCase().replace(/\s|\.|\*|\^/g, '').replace('mmol/l', 'ммоль/л').replace('umol/l', 'мкмоль/л').replace('µ', 'мк').replace('g/l', 'г/л').replace('u/l', 'ед/л').replace('mg/dl', 'мг/дл').replace('ng/ml', 'нг/мл').replace('pg/ml', 'пг/мл');
+  const n = unitKey;
   return [d.u, ...(d.u2 || []).map(x => x[0])].find(x => n(x) === n(u) || n(x).replace(/[×x]?10/, '') === n(u).replace(/[×x]?10/, '')) || u;
 }
 function localLabParse(text) {
   const items = [];
-  for (const line of text.split(/\n|;/)) {
-    const d = LABS.find(l => new RegExp(l.al, 'i').test(line)); if (!d || items.some(i => i.t === d.id)) continue;
-    const m = line.match(new RegExp(d.al, 'i')), rest = line.slice(m.index + m[0].length).replace(/\(\s*[a-z0-9]{2,6}\s*\)/gi, ' ').replace(/[×x*]\s*10\s*[\^]?\s*[0-9¹²⁹]+/gi, ' ');
+  const segs = [];
+  for (const sg of text.split(/\n|;|,(?=\s*[a-zа-яё])/i)) { if (segs.length && /^\s*(норм|референс|ref)/i.test(sg)) segs[segs.length - 1] += ' ' + sg; else segs.push(sg); }
+  for (const line of segs) {
+    if (/в моче|(?<![а-яё])моч[аеиу](?![а-яё])|urine/i.test(line)) continue;
+    const hits = LABS.map(l => [l, line.match(new RegExp(l.al, 'i'))]).filter(x => x[1]).sort((a, b) => a[1].index - b[1].index || b[1][0].length - a[1][0].length);
+    if (!hits.length) continue;
+    const [d, m] = hits[0]; if (items.some(i => i.t === d.id)) continue;
+    const rest = line.slice(m.index + m[0].length).replace(/\(\s*[a-z0-9]{2,6}\s*\)/gi, ' ').replace(/[×x*]\s*10\s*[\^]?\s*[0-9¹²⁹]+/gi, ' ');
     const v = rest.match(/-?\d+(?:[.,]\d+)?/); if (!v) continue;
-    const after = rest.slice(v.index + v[0].length), rg = after.match(/(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)/), up = after.match(/(?:<|до|менее)\s*(\d+(?:[.,]\d+)?)/i);
-    const u = [d.u, ...(d.u2 || []).map(x => x[0])].find(x => line.toLowerCase().replace(/\s/g, '').includes(x.toLowerCase().replace(/\s/g, ''))) || d.u;
+    const after = rest.slice(v.index + v[0].length), rg = after.match(/(\d+(?:[.,]\d+)?)\s*[-–—]\s*(\d+(?:[.,]\d+)?)/) || after.match(/от\s*(\d+(?:[.,]\d+)?)\s*до\s*(\d+(?:[.,]\d+)?)/i), up = after.match(/(?:<|до|менее)\s*(\d+(?:[.,]\d+)?)/i);
+    const lk = unitKey(line), u = [d.u, ...(d.u2 || []).map(x => x[0])].sort((a, b) => b.length - a.length).find(x => lk.includes(unitKey(x))) || d.u;
     items.push({t: d.id, n: d.n, v: v[0].replace(',', '.'), u, lo: rg ? rg[1].replace(',', '.') : '', hi: rg ? rg[2].replace(',', '.') : up ? up[1].replace(',', '.') : ''});
   }
   return {items};
@@ -947,7 +956,7 @@ async function extractLabs(text) {
 }
 let tessP = null;
 function ocr(file, onp) {
-  tessP = tessP || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = ok; s.onerror = () => { tessP = null; no(new Error('Не удалось загрузить распознавание текста. Проверьте интернет.')); }; document.head.appendChild(s); });
+  tessP = tessP || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F'; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => { tessP = null; no(new Error('Не удалось загрузить распознавание текста. Проверьте интернет.')); }; document.head.appendChild(s); });
   return tessP.then(() => window.Tesseract.recognize(file, 'rus+eng', {logger: m => m.status === 'recognizing text' && onp(r0(m.progress * 100))})).then(r => r.data.text);
 }
 function systemLabs(p, rec, evs, refs) {
@@ -1061,7 +1070,7 @@ function labForm(old) {
     sync(); rec.items = rec.items.filter(it => it.v !== '' && (it.t || it.n));
     if (!rec.items.length) { $('#lst').textContent = ''; alert('Добавьте хотя бы один показатель с результатом.'); return; }
     rec.date = $('#ldate').value || rec.date; rec.lab = $('#llab').value.trim(); rec.note = $('#lnote').value.trim();
-    if (old && JSON.stringify(old.items) !== JSON.stringify(rec.items)) rec.ai = null;
+    if (old && (JSON.stringify(old.items) !== JSON.stringify(rec.items) || (old.note || '') !== rec.note)) rec.ai = null;
     store.set('labs', store.get('labs', []).filter(r => r.id !== rec.id).concat([rec])); location.hash = '#/labs/' + rec.id;
   };
 }
@@ -1073,7 +1082,7 @@ function labResult(rec, p) {
   app.innerHTML = `<h1>🧪 Анализы от ${dateRu(rec.date)}</h1>${rec.lab ? `<p class="muted">${esc(rec.lab)}</p>` : ''}
     ${crit.length ? `<div class="warn"><b>⚠️ Есть опасные значения:</b> ${crit.map(it => esc(labName(it))).join(', ')}. Свяжитесь с врачом сегодня. При плохом самочувствии (сильная слабость, боль в груди, спутанность сознания, обморок) - звоните 103.</div>` : ''}
     <div class="card"><div class="t">Итог</div><div>${labSummary(evs)}</div></div>
-    <div id="lai">${rec.ai ? labAiHtml(rec.ai) : `<button class="btn block" id="laibtn">🤖 Разобрать с ИИ простыми словами</button><p class="muted small center">ИИ объяснит всё вместе, свяжет с вашей анкетой и проверит свой ответ по источникам.</p>`}</div>
+    <div id="lai">${rec.ai ? (rec.ai.ctx !== labCtx(p, rec) ? '<div class="hint small">После этого разбора изменилась анкета или примечание - нажмите «Разобрать заново», чтобы объяснение учло изменения.</div>' : '') + labAiHtml(rec.ai) : `<button class="btn block" id="laibtn">🤖 Разобрать с ИИ простыми словами</button><p class="muted small center">ИИ объяснит всё вместе, свяжет с вашей анкетой и проверит свой ответ по источникам.</p>`}</div>
     <h2>Каждый показатель</h2>${idx.map(i => labItemHtml(rec, rec.items[i], evs[i], p)).join('')}
     ${srcs.length ? sourcesHtml(srcs) : ''}
     <div class="row"><a class="btn gray" href="#/labs/${rec.id}/edit">✏️ Изменить</a><button class="btn gray" id="ldel">🗑 Удалить</button><a class="btn gray" href="#/labs">Все анализы</a></div>
@@ -1091,11 +1100,13 @@ function labResult(rec, p) {
       $('#aist').textContent = '🧐 Проверяю ответ: ищу ошибки и сверяю с источниками...';
       const chk = await selfCheck(sys, hist, draft);
       const used = withSources(chk.text, refs).used.filter(k => refs[k]);
-      rec.ai = {content: chk.text, refs: Object.fromEntries(used.map(k => [k, refs[k]])), issues: chk.issues, checked: chk.checked};
-      saveRec(rec); views.labs(rec.id);
+      const cur = store.get('labs', []).find(r => r.id === rec.id);
+      if (cur && JSON.stringify(cur.items) === JSON.stringify(rec.items) && cur.note === rec.note) { cur.ai = {content: chk.text, refs: Object.fromEntries(used.map(k => [k, refs[k]])), issues: chk.issues, checked: chk.checked, ctx: labCtx(p, rec)}; saveRec(cur); }
+      views.labs(rec.id);
     } catch (e) { $('#lai').innerHTML = `<div class="warn">${esc(e.message)}</div><button class="btn block" id="laibtn2">Попробовать ещё раз</button>`; $('#laibtn2').onclick = () => views.labs(rec.id); }
   };
 }
+const labCtx = (p, rec) => JSON.stringify([p.sex, p.age, p.conds, p.allergies, rec.note || '']);
 const saveRec = rec => store.set('labs', store.get('labs', []).map(r => r.id === rec.id ? rec : r));
 function labAiHtml(m) {
   const {html, used} = withSources(m.content, m.refs || {});
