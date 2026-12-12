@@ -122,18 +122,21 @@ const SLOTS = {4: [['b', .25], ['soup', .13], ['m', .27], ['s', .12], ['m', .23]
 const SLOT_NAME = (i, n) => ({4: ['Завтрак', 'Обед', 'Обед', 'Полдник', 'Ужин'], 5: ['Завтрак', '2-й завтрак', 'Обед', 'Обед', 'Полдник', 'Ужин'], 6: ['Завтрак', '2-й завтрак', 'Обед', 'Обед', 'Полдник', 'Ужин', 'На ночь']})[n][i];
 
 function planDays(p, nDays, seed, costW) {
-  const c = calc(p), R = rules(p), ck = cityK(p.city), slots = SLOTS[Math.min(6, c.meals)];
+  const c = calc(p), R = rules(p), ck = cityK(p.city), nMeals = Math.min(6, c.meals);
   const pool = {b: [], s: [], soup: [], m: []};
   DISHES.forEach(d => { if (!dishBlock(d, R)) pool[d.t].push(d); });
-  if (Object.values(pool).some(a => !a.length)) return {error: 'Слишком много ограничений - не нашлось подходящих блюд для всех приёмов пищи. Проверьте анкету или обратитесь к диетологу.'};
+  if (!pool.soup.length) pool.soup = pool.m;
+  let slots = SLOTS[nMeals].map(([t, share], i) => [t, share, SLOT_NAME(i, nMeals)]);
+  if (!pool.s.length) { slots = slots.filter(x => x[0] !== 's'); const sum = slots.reduce((a, x) => a + x[1], 0); slots = slots.map(([t, sh, nm]) => [t, sh / sum, nm]); }
+  if (!pool.b.length || !pool.m.length) return {error: 'Слишком много ограничений - не нашлось подходящих блюд для всех приёмов пищи. Проверьте анкету или обратитесь к диетологу.'};
   const rand = rng(seed), days = [], used = {};
   let week = {};
   for (let di = 0; di < nDays; di++) {
     if (di % 7 === 0) week = {};
     const day = [], today = new Set();
-    slots.forEach(([t, share], si) => {
+    slots.forEach(([t, share, slotName]) => {
       const overLim = d => [...dishTags(d)].some(tg => R.lim[tg] !== undefined && (week[tg] || 0) >= R.lim[tg]);
-      const kOf = n0 => { const k = Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal)); return c.protCap && n0.p * k > c.protCap * share ? Math.max(k * 0.8, c.protCap * share / n0.p) : k; };
+      const kOf = n0 => Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal));
       let cands = pool[t].filter(d => !today.has(d.id) && !overLim(d));
       if (!cands.length) cands = pool[t].filter(d => !today.has(d.id));
       if (!cands.length) cands = pool[t];
@@ -153,7 +156,7 @@ function planDays(p, nDays, seed, costW) {
       dishTags(best).forEach(tg => { week[tg] = (week[tg] || 0) + 1; });
       const n = nutr(best, k);
       n.cost = best.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g * k / 1000, 0);
-      day.push({slot: SLOT_NAME(si, Math.min(6, c.meals)), d: best, k, n});
+      day.push({slot: slotName, d: best, k, n});
     });
     days.push(day);
   }
@@ -171,7 +174,7 @@ function buildPlan(p, nDays, seed) {
   if (!plan.error) {
     plan.dayCost = dayCost(plan); plan.budgetDay = budgetDay;
     const maxP = Math.max(...plan.days.map(d => d.reduce((a, x) => a + x.n.p, 0)));
-    if (plan.c.protCap && maxP > plan.c.protCap * 1.05) plan.protWarn = (`В некоторых днях белка до ${r0(maxP)} г при норме до ${r0(plan.c.protCap)} г. Уменьшите порцию мяса, рыбы или творога и замените обычный хлеб низкобелковым - уточните у нефролога.`);
+    if (plan.c.protCap && maxP > plan.c.protCap * 1.05) plan.protWarn = (`В некоторых днях белка до ${r0(maxP)} г при норме до ${r0(plan.c.protCap)} г. Уменьшите порцию мяса, рыбы или творога, а калории доберите низкобелковым хлебом, крупами, маслом и овощами - уточните у нефролога.`);
   }
   return plan;
 }
