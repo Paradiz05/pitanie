@@ -80,7 +80,7 @@ function limited(ip) {
   const now = Date.now(), day = 24 * 3600 * 1000;
   const h = (hits.get(ip) || []).filter(t => now - t < day);
   h.push(now); hits.set(ip, h);
-  return h.filter(t => now - t < 60000).length > 6 || h.length > 80;
+  return h.filter(t => now - t < 60000).length > 12 || h.length > 160;
 }
 
 module.exports = async (request, response) => {

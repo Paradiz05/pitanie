@@ -7,7 +7,7 @@ a{color:var(--blue)}
 .icon-btn{background:none;border:0;color:#fff;font-size:24px;text-decoration:none;padding:2px 8px;cursor:pointer}
 main{max-width:760px;margin:0 auto;padding:14px 14px 96px}
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #dde3ea;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs a{flex:1;text-align:center;font-size:12px;color:var(--muted);text-decoration:none;padding:6px 0}
+.tabs a{flex:1;min-width:0;text-align:center;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);text-decoration:none;padding:6px 0}
 .tabs a span{display:block;font-size:22px}
 .tabs a.on{color:var(--blue);font-weight:700}
 h1{font-size:24px;margin:6px 0 12px}h2{font-size:20px;margin:22px 0 10px}h3{font-size:18px;margin:16px 0 8px}
@@ -89,3 +89,12 @@ sup.ref{color:var(--blue);font-weight:700}
 td.r{text-align:right;white-space:nowrap}td input.price{width:90px;margin:0;padding:6px}
 .srclist li{margin:6px 0;font-size:15px}
 @media print{.top,.tabs,.row,.seg,.btn{display:none!important}main{padding:0}details{box-shadow:none}}
+
+.opt{display:flex;gap:10px;align-items:flex-start;background:#fff;border:2px solid #d5dce6;border-radius:12px;padding:10px 12px;margin:8px 0;font-weight:400;cursor:pointer}
+.opt input{width:22px;height:22px;flex:none;margin-top:2px}
+.opt:has(input:checked){border-color:var(--blue);background:var(--blue2)}
+ul.plain{padding-left:18px;margin:6px 0}ul.plain li{margin:6px 0}
+.step ol{margin:8px 0 10px;padding-left:22px}.step ol li{margin:5px 0}
+details.srcs summary{cursor:pointer;color:var(--blue);font-weight:600;padding:4px 0}
+details.srcs ol li{margin:6px 0}
+.badge.ev{font-size:11px;padding:1px 7px;background:#eef6ee;color:#2e7d32}
