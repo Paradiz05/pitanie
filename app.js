@@ -77,14 +77,14 @@ function calc(p) {
     warns.push('Ваши болезни требуют разного количества белка (' + pr.map(c => c.n + ': ' + c.prot.join('-') + ' г/кг').join('; ') + '). Взято безопасное для почек значение - уточните у врача.');
     lo = hi;
   }
-  const protK = (lo + hi) / 2, prot = protK * refW;
+  const protK = (lo + hi) / 2, prot = protK * refW, protCap = hi <= 0.8 ? hi * refW : 0;
   const fat = kcal * 0.3 / 9, carb = Math.max(0, (kcal - prot * 4 - fat * 9) / 4);
   const na = Math.min(2000, ...cs.filter(c => c.na).map(c => c.na));
   const fiber = Math.max(25, ...cs.filter(c => c.fiber).map(c => c.fiber));
   const meals = Math.max(4, ...cs.filter(c => c.meals).map(c => c.meals));
   cs.filter(c => c.warn).forEach(c => warns.push(c.warn));
   const bmiCat = bmi < 18.5 ? 'дефицит массы' : bmi < 25 ? 'норма' : bmi < 30 ? 'избыточный вес' : bmi < 35 ? 'ожирение I степени' : bmi < 40 ? 'ожирение II степени' : 'ожирение III степени';
-  return {bmi, bmiCat, bmr, tdee, kcal: Math.round(kcal / 10) * 10, prot, protK, fat, carb, na, salt: na * 2.54 / 1000, fiber, meals, goal, warns, cs, refW};
+  return {bmi, bmiCat, bmr, tdee, kcal: Math.round(kcal / 10) * 10, prot, protK, fat, carb, na, salt: na * 2.54 / 1000, fiber, meals, goal, warns, cs, refW, protCap};
 }
 
 function rules(p) {
@@ -95,10 +95,12 @@ function rules(p) {
   const lim = {};
   cs.forEach(c => Object.entries(c.lim || {}).forEach(([t, n]) => { lim[t] = Math.min(lim[t] ?? 99, n); }));
   Object.keys(lim).forEach(t => { if (lim[t] === 0) ex.add(t); });
-  return {ex, exA, lim, pref: new Set(cs.flatMap(c => c.pref || [])), soft: cs.some(c => c.soft)};
+  return {ex, exA, lim, pref: new Set(cs.flatMap(c => c.pref || [])), soft: cs.some(c => c.soft), noFry: cs.some(c => c.noFry), noRaw: cs.some(c => c.noRaw)};
 }
 function dishBlock(d, R) {
   if (R.soft && !d.soft) return 'нужна щадящая (мягкая) пища';
+  if (R.noFry && /обжар|жарить|жарен/i.test(d.r)) return 'жареное не рекомендуется';
+  if (R.noRaw && (d.c === 'raw' || (d.c === 'none' && d.ing.some(([id]) => (food[id].t || []).some(t => t === 'veg' || t === 'fruit'))))) return 'сырые овощи и фрукты не рекомендуются';
   for (const [id] of d.ing) {
     const f = food[id];
     const t = (f.t || []).find(x => R.ex.has(x)); if (t) return f.n + ' - не рекомендуется при ваших состояниях';
@@ -130,19 +132,23 @@ function planDays(p, nDays, seed, costW) {
     if (di % 7 === 0) week = {};
     const day = [], today = new Set();
     slots.forEach(([t, share], si) => {
+      const overLim = d => [...dishTags(d)].some(tg => R.lim[tg] !== undefined && (week[tg] || 0) >= R.lim[tg]);
+      const kOf = n0 => { const k = Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal)); return c.protCap && n0.p * k > c.protCap * share ? Math.max(k * 0.8, c.protCap * share / n0.p) : k; };
+      let cands = pool[t].filter(d => !today.has(d.id) && !overLim(d));
+      if (!cands.length) cands = pool[t].filter(d => !today.has(d.id));
+      if (!cands.length) cands = pool[t];
       let best = null, bs = -1e9;
-      pool[t].forEach(d => {
-        if (today.has(d.id)) return;
+      cands.forEach(d => {
         const tags = dishTags(d);
         let s = rand() * 3;
-        for (const [tg, n] of Object.entries(R.lim)) if (tags.has(tg) && (week[tg] || 0) >= n) s -= 50;
         tags.forEach(tg => { if (R.pref.has(tg)) s += 0.8; });
         s -= (used[d.id] || 0) * 1.2 + (di - (used['_' + d.id] ?? -99) < 3 ? 6 : 0);
-        const n0 = nutr(d), k = Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal));
+        const n0 = nutr(d), k = kOf(n0);
+        if (c.protCap) s -= Math.max(0, n0.p * k - c.protCap * share) * 6;
         s -= costW * d.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g * k / 1000, 0) / Math.max(1, c.kcal * share / 100);
         if (s > bs) { bs = s; best = d; }
       });
-      const n0 = nutr(best), k = Math.round(Math.min(2, Math.max(0.6, c.kcal * share / n0.kcal)) * 10) / 10;
+      const n0 = nutr(best), k = Math.round(kOf(n0) * 10) / 10;
       today.add(best.id); used[best.id] = (used[best.id] || 0) + 1; used['_' + best.id] = di;
       dishTags(best).forEach(tg => { week[tg] = (week[tg] || 0) + 1; });
       const n = nutr(best, k);
@@ -162,7 +168,11 @@ function buildPlan(p, nDays, seed) {
     if (plan.error || !budgetDay || dayCost(plan) <= budgetDay) break;
     costW = costW ? costW * 2 : 0.5;
   }
-  if (!plan.error) { plan.dayCost = dayCost(plan); plan.budgetDay = budgetDay; }
+  if (!plan.error) {
+    plan.dayCost = dayCost(plan); plan.budgetDay = budgetDay;
+    const maxP = Math.max(...plan.days.map(d => d.reduce((a, x) => a + x.n.p, 0)));
+    if (plan.c.protCap && maxP > plan.c.protCap * 1.05) plan.protWarn = (`В некоторых днях белка до ${r0(maxP)} г при норме до ${r0(plan.c.protCap)} г. Уменьшите порцию мяса, рыбы или творога и замените обычный хлеб низкобелковым - уточните у нефролога.`);
+  }
   return plan;
 }
 function shopping(days, people, ck) {
@@ -302,8 +312,9 @@ function localParse(t) {
   }
   const city = CITIES.find(c => low.includes(c[0].toLowerCase().slice(0, Math.max(5, c[0].length - 2))));
   if (city) o.city = city[0];
-  const kw = {t2dm: /диабет.{0,12}(2|втор)|сахарн\S* диабет/, hypertension: /давлен|гипертон/, gerd: /изжог|рефлюкс|гэрб/, gastritis: /гастрит/, ulcer: /язв/, gout: /подагр|мочев\S* кислот/, dyslipidemia: /холестерин/, weight_loss: /похуде|лишн\S* вес|ожирен|сбросить/, ibs: /срк|вздути/, constipation: /запор/, pancreatitis: /панкреатит/, gallstones: /желчн|холецист/, masld: /жиров\S* (печен|гепатоз)|гепатоз/, ida: /анеми|низк\S* гемоглобин/, hypothyroid: /гипотире|аит|тиреоидит/, pregnancy: /беременн/, ckd12: /почк/, celiac: /целиак/, lactose: /лактоз/, osteoporosis: /остеопор/};
+  const kw = {t1dm: /диабет.{0,12}(1|перв)\b|диабет.{0,12}перв|1 типа|инсулинозавис/, t2dm: /диабет.{0,12}(2|втор)|сахарн\S* диабет/, hypertension: /давлен|гипертон/, gerd: /изжог|рефлюкс|гэрб/, gastritis: /гастрит/, ulcer: /язв/, gout: /подагр|мочев\S* кислот/, dyslipidemia: /холестерин/, weight_loss: /похуде|лишн\S* вес|ожирен|сбросить/, ibs: /срк|вздути/, constipation: /запор/, pancreatitis: /панкреатит/, gallstones: /желчн|холецист/, masld: /жиров\S* (печен|гепатоз)|гепатоз/, ida: /анеми|низк\S* гемоглобин/, hypothyroid: /гипотире|аит|тиреоидит/, pregnancy: /беременн/, ckd12: /почк/, celiac: /целиак/, lactose: /лактоз/, osteoporosis: /остеопор/};
   Object.entries(kw).forEach(([id, re]) => { if (re.test(low)) o.conditions.push(id); });
+  if (o.conditions.includes('t1dm') && !/диабет.{0,12}(2|втор)/.test(low)) o.conditions = o.conditions.filter(id => id !== 't2dm');
   const ak = {nuts: /орех/, egg: /на яйц|яйца.{0,10}аллерг|аллерг.{0,20}яйц/, fish: /на рыб|аллерг.{0,20}рыб/, citrus: /цитрус/, honey: /на мёд|на мед\b/, milk: /белок молока|на молоко/};
   if (/аллерг/.test(low)) Object.entries(ak).forEach(([id, re]) => { if (re.test(low)) o.allergies.push(id); });
   o.red_flags = RED.some(re => re.test(t)) ? ['В рассказе есть тревожные симптомы - обратитесь к врачу как можно скорее.'] : [];
@@ -371,7 +382,7 @@ const views = {
       <p class="muted">Говорите или пишите как удобно, своими словами. Например: «Мне 52 года, женщина, рост 160, вес 85. Сахарный диабет 2 типа и давление. Аллергия на орехи. Живу в Махачкале. На еду могу тратить 3000 рублей в неделю. Хочу похудеть и снизить сахар».</p>
       <div class="hint">Что рассказать:<ol><li>Что беспокоит, какие болезни и диагнозы</li><li>Пол, возраст, рост, вес</li><li>Аллергии и что плохо переносите</li><li>Город</li><li>Сколько готовы тратить на еду: в день, в неделю или в месяц</li><li>Что хотите получить в итоге</li></ol></div>
       <button class="btn block mic" id="mic">🎤 Говорить</button><div id="micst" class="muted small"></div>
-      <textarea id="story" placeholder="Расскажите здесь...">${esc(p.story)}</textarea>
+      <textarea id="story" placeholder="Расскажите здесь... (имя и фамилию писать не нужно)">${esc(p.story)}</textarea>
       <button class="btn block" id="go">✨ Разобрать и заполнить анкету</button>
       <div id="res"></div>${DISCLAIMER}`;
     micButton($('#story'), $('#mic'), $('#micst'));
@@ -446,6 +457,7 @@ const views = {
       ${targetsCard(p)}
       <div class="card"><div class="t">💰 Стоимость (${esc(p.city)})</div><div class="nums"><div><b>${rub(plan.dayCost * people)}</b><span>в день</span></div><div><b>${rub(plan.dayCost * 7 * people)}</b><span>в неделю</span></div><div><b>${rub(plan.dayCost * 30 * people)}</b><span>в месяц</span></div></div><div class="s">На ${people} чел., цены ориентировочные (эконом-сегмент сетевых магазинов). Блюда только халяль.</div></div>
       ${budgetHtml}
+      ${plan.protWarn ? `<div class="warn">${esc(plan.protWarn)}</div>` : ''}
       <div class="row"><button class="btn gray" id="regen">🔄 Другое меню</button><a class="btn gray" href="#/shop">🛒 Покупки</a><button class="btn gray" id="print">🖨 Печать</button></div>
       ${plan.days.map((day, i) => dayHtml(day, i, n)).join('')}
       ${tips.length ? `<h2>Рекомендации при ваших состояниях</h2>${tips.map(t => `<div class="why"><b>${esc(t[0])}:</b> ${esc(t[1])} <span class="src">— ${srcLink(t[2])}</span></div>`).join('')}` : ''}
@@ -563,7 +575,7 @@ const views = {
       <h2>Свои цены (₽ за кг)</h2><p class="muted small">Если в вашем магазине цена другая - впишите её (для Москвы, город пересчитается автоматически). Пусто - по умолчанию.</p>
       <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
       <h2>Данные</h2><button class="btn gray block" id="wipe">Удалить все мои данные</button>
-      <p class="muted small">Все данные хранятся только на вашем телефоне. В ИИ отправляется только текст вопроса и анкета, без имени.</p>`;
+      <p class="muted small">Все данные хранятся только на вашем телефоне. В ИИ (GigaChat) отправляются вопрос, анкета и ваш рассказ - не пишите в них имя, фамилию и другие личные данные.</p>`;
     $('#save').onclick = () => { store.set('giga_key', $('#gkey').value.trim()); store.set('giga_model', $('#gmodel').value); $('#msg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
     $('#savep').onclick = () => { const o = {}; $$('.price').forEach(i => { if (i.value) o[i.dataset.id] = +i.value; }); store.set('prices', o); $('#msg').innerHTML = '<div class="okbox">Цены сохранены ✔</div>'; window.scrollTo(0, 0); };
     $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); location.hash = '#/'; } };
