@@ -619,7 +619,7 @@ const views = {
         let refs = {};
         $('#aist').textContent = '🔎 Ищу исследования в PubMed и Cochrane...';
         const prevQ = c.filter(m => m.role === 'user').slice(-3, -1).map(m => m.content);
-        try { refs = await findEvidence(prevQ.length ? `Предыдущие вопросы: ${prevQ.join(' | ')}\nТекущий вопрос: ${text}` : text); } catch (e) { refs = {}; }
+        try { refs = await findEvidence(prevQ.length ? `Текущий вопрос: ${text.slice(0, 4000)}\nПредыдущие вопросы (для контекста): ${prevQ.map(q => q.slice(0, 400)).join(' | ')}` : text); } catch (e) { refs = {}; }
         const nf = Object.keys(refs).length;
         $('#aist').textContent = nf ? `📚 Нашёл научных работ: ${nf}. Сверяю с клиническими рекомендациями и готовлю ответ...` : '✍️ Готовлю ответ по клиническим рекомендациям...';
         const hist = c.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(({role, content}) => ({role, content}));
