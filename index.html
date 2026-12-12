@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ЕдаЛечит - лечебное и здоровое питание</title>
+<meta name="description" content="Лечебное и здоровое питание по клиническим рекомендациям: меню на день, неделю и месяц с учётом болезней, аллергий, бюджета и цен в вашем городе. ИИ-помощник с источниками.">
+<meta name="theme-color" content="#1f8a4c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <button id="back" class="icon-btn" aria-label="Назад" hidden>&#8592;</button>
+  <a href="#/" class="brand"><img src="icons/logo.svg" alt="">ЕдаЛечит</a>
+  <a href="#/profile" class="icon-btn" aria-label="Анкета">&#128100;</a>
+  <a href="#/settings" class="icon-btn" aria-label="Настройки">&#9881;</a>
+</header>
+<main id="app"></main>
+<nav class="tabs">
+  <a href="#/" data-tab="home"><span>&#127968;</span>Главная</a>
+  <a href="#/talk" data-tab="talk"><span>&#127908;</span>О себе</a>
+  <a href="#/menu" data-tab="menu"><span>&#128197;</span>Меню</a>
+  <a href="#/recipes" data-tab="recipes"><span>&#129379;</span>Рецепты</a>
+  <a href="#/ai" data-tab="ai"><span>&#128172;</span>ИИ</a>
+</nav>
+<script src="data/foods.js"></script>
+<script src="data/dishes.js"></script>
+<script src="data/cities.js"></script>
+<script src="data/sources.js"></script>
+<script src="data/conditions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
