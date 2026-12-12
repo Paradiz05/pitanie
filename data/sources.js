@@ -81,6 +81,9 @@ window.SOURCES = {
   // Безопасность и выбор продуктов
   who_5keys:  {t:'ВОЗ. Пять принципов безопасного питания (хранение и приготовление)', u:'https://www.who.int/publications/i/item/9789241594639'},
   nhs_labels: {t:'NHS. Как читать этикетки продуктов (соль, сахар, жиры на 100 г)', u:'https://www.nhs.uk/live-well/eat-well/food-guidelines-and-food-labels/how-to-read-food-labels/'},
-  hsph_plate: {t:'Harvard T.H. Chan School of Public Health. Тарелка здорового питания', u:'https://nutritionsource.hsph.harvard.edu/healthy-eating-plate/'}
+  hsph_plate: {t:'Harvard T.H. Chan School of Public Health. Тарелка здорового питания', u:'https://nutritionsource.hsph.harvard.edu/healthy-eating-plate/'},
+  who_hb:     {t:'ВОЗ 2024. Пороговые значения гемоглобина для диагностики анемии', u:'https://www.who.int/publications/i/item/9789240088542'},
+  who_ferritin: {t:'ВОЗ 2020. Ферритин для оценки запасов железа', u:'https://www.who.int/publications/i/item/9789240000124'},
+  medline_labs: {t:'MedlinePlus (NIH). Справочник лабораторных анализов', u:'https://medlineplus.gov/lab-tests/'}
 };
 })();
