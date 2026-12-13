@@ -98,7 +98,7 @@ function calc(p) {
   const refW = bmi > 30 ? 25 * (h / 100) ** 2 : bmi < 18.5 ? w : w;
   const preg = cs.some(c => c.preg), lact = cs.some(c => c.lact);
   let goal = p.goal;
-  if (goal === 'auto') goal = preg || lact ? 'keep' : (bmi < 18.5 || cs.some(c => c.gain)) ? 'gain' : (bmi >= 25 && !(a >= 65 && bmi < 27) && !cs.some(c => c.kcalKg) && (cs.some(c => c.loss) || bmi >= 27 || cs.length === 0 || cs.every(c => c.id === 'healthy' || c.id === 'immunity'))) ? 'lose' : 'keep';
+  if (goal === 'auto') goal = preg || lact || a < 18 ? 'keep' : (bmi < 18.5 || cs.some(c => c.gain)) ? 'gain' : (bmi >= 25 && !(a >= 65 && bmi < 27) && !cs.some(c => c.kcalKg) && (cs.some(c => c.loss) || bmi >= 27 || cs.length === 0 || cs.every(c => c.id === 'healthy' || c.id === 'immunity'))) ? 'lose' : 'keep';
   if (preg || lact) goal = goal === 'lose' ? 'keep' : goal;
   let kcal = tdee + (preg ? 340 : 0) + (lact ? 500 : 0);
   const warns = [];
