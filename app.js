@@ -73,7 +73,7 @@ function bmiInfo(p) {
   const notes = [];
   if (old) notes.push('После 65 лет лучший ИМТ - 22-27: небольшой запас веса защищает от слабости и потери мышц.');
   notes.push('ИМТ - ориентир, а не диагноз: он не отличает мышцы от жира. Измерьте ещё талию: риск для сердца и сахара выше, если она больше 80 см у женщин и 94 см у мужчин.');
-  return {bmi, cat, cls, lo, hi, wr, say, notes, old, preg, kid};
+  return {bmi, cat, cls, lo, hi, wr, say, notes, old, preg, kid, wrOk: !kid && !preg};
 }
 function bmiHtml(p) {
   const b = bmiInfo(p);
@@ -81,13 +81,13 @@ function bmiHtml(p) {
   const pos = Math.min(98, Math.max(2, (b.bmi - 15) / 25 * 100)), mark = [[15, 0], ['18,5', 14], [25, 40], [30, 60], [40, 100]];
   return `<div class="bmi ${b.cls}"><div class="bmi-top"><b>ИМТ ${b.bmi.toFixed(1).replace('.', ',')}</b><span class="badge ${b.cls}">${b.cat}</span></div>
     ${b.kid ? '' : `<div class="bmi-scale"><i style="left:${pos}%"></i></div><div class="bmi-lbl">${mark.map(m => `<span style="left:${m[1]}%">${m[0]}</span>`).join('')}</div>`}
-    <p>${b.say}</p>${b.kid ? '' : `<p>Здоровый вес при росте ${esc(p.height)} см: <b>${b.wr[0]}-${b.wr[1]} кг</b>${b.old ? ' (для 65+ лет)' : ''}.</p>`}
+    <p>${b.say}</p>${!b.wrOk ? '' : `<p>Здоровый вес при росте ${esc(p.height)} см: <b>${b.wr[0]}-${b.wr[1]} кг</b>${b.old ? ' (для 65+ лет)' : ''}.</p>`}
     ${b.notes.map(n => `<p class="small muted">${n}</p>`).join('')}</div>`;
 }
 function bmiText(p) {
   const b = bmiInfo(p);
   if (!b) return '';
-  return `ИМТ ${b.bmi.toFixed(1)} (${b.cat})` + (b.kid ? '; до 18 лет ИМТ взрослых не применяют' : `; здоровый вес для роста ${b.wr[0]}-${b.wr[1]} кг (ИМТ ${b.lo}-${b.hi - 0.1})`) + (b.old ? '; возраст 65+: оптимум ИМТ 22-27, худеть только медленно и с сохранением мышц' : '') + (b.preg ? '; беременность: вес не снижать' : '');
+  return `ИМТ ${b.bmi.toFixed(1)} (${b.cat})` + (b.kid ? '; до 18 лет ИМТ взрослых не применяют' : b.preg ? '; при беременности обычный диапазон веса не применяют, прибавку оценивает врач' : `; здоровый вес для роста ${b.wr[0]}-${b.wr[1]} кг (ИМТ ${b.lo}-${b.hi - 0.1})`) + (b.old ? '; возраст 65+: оптимум ИМТ 22-27, худеть только медленно и с сохранением мышц' : '') + (b.preg ? '; беременность: вес не снижать' : '');
 }
 
 function calc(p) {
@@ -485,7 +485,7 @@ function targetsCard(p) {
   const c = calc(p);
   return `<div class="card"><div class="t">Ваша норма в день</div>
     <div class="nums"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)}</b><span>белки, г</span></div><div><b>${r0(c.fat)}</b><span>жиры, г</span></div><div><b>${r0(c.carb)}</b><span>углеводы, г</span></div></div>
-    <div class="s">${bmiInfo(p) && !bmiInfo(p).kid ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
+    <div class="s">${bmiInfo(p) && bmiInfo(p).wrOk ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
     ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>`;
 }
 const DISCLAIMER = '<p class="muted small">Приложение основано на клинических рекомендациях и не заменяет консультацию врача. При беременности, у детей, при тяжёлых болезнях почек, печени и онкологии питание подбирается индивидуально с врачом.</p>';
