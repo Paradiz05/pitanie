@@ -469,9 +469,8 @@ function nutrList(p) {
   const ckd = p.conds.some(c => ['ckd35', 'dialysis'].includes(c)), ex = new Set(p.conds.flatMap(c => cond[c]?.ex || []));
   return NUTR.map(([n, f, u, foods, note]) => {
     const v = f(p, t, g), fs = foods.filter(x => ![].concat(x[1] || []).some(tg => alg.has(tg) || ex.has(tg))).map(x => x[0]);
-    let nt = note || '';
-    if (n === 'Калий' && ckd) nt = 'При болезни почек норму калия задаёт врач по анализу крови - не увеличивайте калий сами.';
-    return {n, v: typeof v === 'number' ? String(v).replace('.', ',') + ' ' + u : v, fs, nt};
+    if (n === 'Калий' && ckd) return {n, v: 'по назначению врача', fs: [], nt: 'При болезни почек норму калия задаёт врач по анализу крови - продукты, богатые калием, не добавляйте сами.'};
+    return {n, v: typeof v === 'number' ? String(v).replace('.', ',') + ' ' + u : v, fs, nt: note || ''};
   });
 }
 function nutrCard(p) {
