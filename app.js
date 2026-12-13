@@ -54,6 +54,42 @@ function md(text) {
 const srcLink = k => SRC[k] ? `<a href="${esc(SRC[k].u)}" target="_blank" rel="noopener">${esc(SRC[k].t)}</a>` : '';
 
 // ---------- Расчёты ----------
+function bmiInfo(p) {
+  const w = +p.weight, h = +p.height / 100, a = +p.age;
+  if (!(w >= 20 && w <= 400 && h >= 1 && h <= 2.5)) return null;
+  const bmi = w / h / h, old = a >= 65, kid = a > 0 && a < 18, conds = p.conds || [], preg = conds.includes('pregnancy');
+  const [lo, hi] = old ? [22, 27] : [18.5, 25];
+  let cat = bmi < 18.5 ? 'дефицит массы тела' : bmi < 25 ? 'норма' : bmi < 30 ? 'избыточный вес' : bmi < 35 ? 'ожирение I степени' : bmi < 40 ? 'ожирение II степени' : 'ожирение III степени';
+  let cls = bmi < 18.5 ? 'lo' : bmi < 25 ? 'ok' : bmi < 35 ? 'hi' : 'crit';
+  if (old && bmi >= 18.5 && bmi < lo) { cat = 'ниже оптимума для 65+ лет'; cls = 'lo'; }
+  else if (old && bmi >= 25 && bmi < hi) { cat = 'оптимум для 65+ лет'; cls = 'ok'; }
+  if (kid) { cat = 'оценивает педиатр'; cls = 'unk'; }
+  const wr = [Math.ceil(lo * h * h), Math.floor((hi - 0.1) * h * h)];
+  const say = kid ? 'У детей и подростков вес оценивают по таблицам ВОЗ для возраста и пола - покажите рост и вес педиатру.'
+    : preg ? 'При беременности вес не снижают. Сколько можно прибавить, подскажет врач по весу до беременности.'
+    : cls === 'ok' ? 'Вес подходит к росту. Меню рассчитано на сохранение веса.'
+    : cls === 'lo' ? 'Вес ниже нормы для вашего роста. Худеть не нужно: в меню больше калорий и белка. Если вес падает без причины - покажитесь врачу.'
+    : 'Вес выше нормы для вашего роста. Снижение даже на 5-10% веса уже улучшает сахар, давление и холестерин. Худеть лучше плавно: 0,5-1 кг в неделю.' + (cls === 'crit' ? ' При ИМТ 35 и выше стоит вместе с врачом составить план снижения веса.' : '');
+  const notes = [];
+  if (old) notes.push('После 65 лет лучший ИМТ - 22-27: небольшой запас веса защищает от слабости и потери мышц.');
+  notes.push('ИМТ - ориентир, а не диагноз: он не отличает мышцы от жира. Измерьте ещё талию: риск для сердца и сахара выше, если она больше 80 см у женщин и 94 см у мужчин.');
+  return {bmi, cat, cls, lo, hi, wr, say, notes, old, preg, kid};
+}
+function bmiHtml(p) {
+  const b = bmiInfo(p);
+  if (!b) return '<div class="bmi"><b>ИМТ</b> - индекс массы тела. Введите рост и вес - сразу покажем, подходит ли вес к росту.</div>';
+  const pos = Math.min(98, Math.max(2, (b.bmi - 15) / 25 * 100)), mark = [[15, 0], ['18,5', 14], [25, 40], [30, 60], [40, 100]];
+  return `<div class="bmi ${b.cls}"><div class="bmi-top"><b>ИМТ ${b.bmi.toFixed(1).replace('.', ',')}</b><span class="badge ${b.cls}">${b.cat}</span></div>
+    ${b.kid ? '' : `<div class="bmi-scale"><i style="left:${pos}%"></i></div><div class="bmi-lbl">${mark.map(m => `<span style="left:${m[1]}%">${m[0]}</span>`).join('')}</div>`}
+    <p>${b.say}</p>${b.kid ? '' : `<p>Здоровый вес при росте ${esc(p.height)} см: <b>${b.wr[0]}-${b.wr[1]} кг</b>${b.old ? ' (для 65+ лет)' : ''}.</p>`}
+    ${b.notes.map(n => `<p class="small muted">${n}</p>`).join('')}</div>`;
+}
+function bmiText(p) {
+  const b = bmiInfo(p);
+  if (!b) return '';
+  return `ИМТ ${b.bmi.toFixed(1)} (${b.cat})` + (b.kid ? '; до 18 лет ИМТ взрослых не применяют' : `; здоровый вес для роста ${b.wr[0]}-${b.wr[1]} кг (ИМТ ${b.lo}-${b.hi - 0.1})`) + (b.old ? '; возраст 65+: оптимум ИМТ 22-27, худеть только медленно и с сохранением мышц' : '') + (b.preg ? '; беременность: вес не снижать' : '');
+}
+
 function calc(p) {
   const w = +p.weight, h = +p.height, a = +p.age, cs = p.conds.map(id => cond[id]).filter(Boolean);
   const bmi = w / (h / 100) ** 2;
@@ -62,7 +98,7 @@ function calc(p) {
   const refW = bmi > 30 ? 25 * (h / 100) ** 2 : bmi < 18.5 ? w : w;
   const preg = cs.some(c => c.preg), lact = cs.some(c => c.lact);
   let goal = p.goal;
-  if (goal === 'auto') goal = preg || lact ? 'keep' : (bmi < 18.5 || cs.some(c => c.gain)) ? 'gain' : (bmi >= 25 && !cs.some(c => c.kcalKg) && (cs.some(c => c.loss) || bmi >= 27 || cs.length === 0 || cs.every(c => c.id === 'healthy' || c.id === 'immunity'))) ? 'lose' : 'keep';
+  if (goal === 'auto') goal = preg || lact ? 'keep' : (bmi < 18.5 || cs.some(c => c.gain)) ? 'gain' : (bmi >= 25 && !(a >= 65 && bmi < 27) && !cs.some(c => c.kcalKg) && (cs.some(c => c.loss) || bmi >= 27 || cs.length === 0 || cs.every(c => c.id === 'healthy' || c.id === 'immunity'))) ? 'lose' : 'keep';
   if (preg || lact) goal = goal === 'lose' ? 'keep' : goal;
   let kcal = tdee + (preg ? 340 : 0) + (lact ? 500 : 0);
   const warns = [];
@@ -87,7 +123,7 @@ function calc(p) {
   const fiber = Math.max(25, ...cs.filter(c => c.fiber).map(c => c.fiber));
   const meals = Math.max(4, ...cs.filter(c => c.meals).map(c => c.meals));
   cs.filter(c => c.warn).forEach(c => warns.push(c.warn));
-  const bmiCat = bmi < 18.5 ? 'дефицит массы' : bmi < 25 ? 'норма' : bmi < 30 ? 'избыточный вес' : bmi < 35 ? 'ожирение I степени' : bmi < 40 ? 'ожирение II степени' : 'ожирение III степени';
+  const bmiCat = (bmiInfo(p) || {}).cat || '';
   return {bmi, bmiCat, bmr, tdee, kcal: Math.round(kcal / 10) * 10, prot, protK, fat, carb, na, salt: na * 2.54 / 1000, fiber, meals, goal, warns, cs, refW, protCap};
 }
 
@@ -257,10 +293,11 @@ function profileText(p) {
   parts.push('Аллергии/непереносимость: ' + (p.allergies.map(id => (window.ALLERGENS.find(a => a[0] === id) || [])[1]).filter(Boolean).join('; ') || 'нет'));
   parts.push('Город: ' + p.city);
   if (+p.budget) parts.push('Бюджет на питание: ' + p.budget + ' руб. в ' + PER[p.per][0] + ' на ' + (p.people || 1) + ' чел.');
+  if (filled(p)) parts.push('Суточные нормы витаминов и минералов (NIH ODS) [src:ods]: ' + nutrList(p).map(x => x.n + ' ' + x.v).join('; '));
   if (p.story) parts.push('Жалобы своими словами: ' + p.story);
   if (p.want) parts.push('Чего хочет: ' + p.want);
   if (STYLE[p.style]) parts.push(`Как удобно питаться: ${STYLE[p.style][1]}; на готовку в день: ${(TIMES.find(t => t[0] == p.cookTime) || TIMES[1])[1]}; обед: ${LUNCH[p.lunch] || LUNCH.home}${p.batch ? '; готов(а) готовить заранее на 2-3 дня' : ''}`);
-  if (filled(p)) { const c = calc(p); parts.push(`Расчёт: ИМТ ${c.bmi.toFixed(1)} (${c.bmiCat}), норма ${c.kcal} ккал, белок ${r0(c.prot)} г (${c.protK.toFixed(1)} г/кг), жиры ${r0(c.fat)} г, углеводы ${r0(c.carb)} г, соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г`); }
+  if (filled(p)) { const c = calc(p); parts.push('Индекс массы тела: ' + bmiText(p)); parts.push(`Цель по весу: ${{lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal]}. Расчёт: норма ${c.kcal} ккал, белок ${r0(c.prot)} г (${c.protK.toFixed(1)} г/кг), жиры ${r0(c.fat)} г, углеводы ${r0(c.carb)} г, соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г`); }
   return parts.join('\n');
 }
 function knowledge(p) {
@@ -282,7 +319,8 @@ function systemChat(p, refs = []) {
 7. Учитывай анкету человека: болезни, аллергии, бюджет, город и как ему удобно питаться (готовит сам, покупает готовое или смешанно). Если ограничения разных болезней противоречат друг другу - скажи об этом и посоветуй согласовать с врачом.
 8. Предлагай сначала самые бюджетные продукты.
 9. Ничего не придумывай от себя: только то, что есть в базе знаний и найденных исследованиях. После ответа ты сам проверишь его на ошибки.
-10. В конце коротко: «Это не замена консультации врача».
+10. Учитывай ИМТ из анкеты, но помни: ИМТ - ориентир, а не диагноз. При избыточном весе и ожирении советуй плавное снижение: 5-10% веса за 6 месяцев, 0,5-1 кг в неделю, без голодания [src:obes_aha]. При дефиците массы не советуй худеть: больше калорий и белка, а при потере веса без причины - к врачу. После 65 лет оптимум ИМТ 22-27: худеть только медленно, сохраняя белок и мышцы [src:geri_espen]. При беременности и до 18 лет вес оценивает только врач.
+11. В конце коротко: «Это не замена консультации врача».
 
 АНКЕТА ЧЕЛОВЕКА:
 ${profileText(p)}
@@ -413,11 +451,41 @@ function setTab(tab) {
   $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   $('#back').hidden = !location.hash || location.hash === '#/';
 }
+const NUTR = [
+  ['Кальций', (p, t, g) => t ? 1300 : (p.age >= 71 || (p.sex === 'f' && p.age >= 51)) ? 1200 : 1000, 'мг', [['творог, кефир, сыр', 'milk'], ['сардины с косточками (консервы)', 'fish'], ['кунжут', 'sesame'], ['фасоль, капуста', '']]],
+  ['Витамин D', p => p.age >= 71 ? '20 мкг (800 МЕ)' : '15 мкг (600 МЕ)', '', [['скумбрия, сельдь, сардины', 'fish'], ['яичный желток', 'egg']], 'Из еды набрать трудно. Нужен ли препарат и в какой дозе - решает врач по анализу.'],
+  ['Железо', (p, t, g) => g === 'preg' ? 27 : g === 'lact' ? 9 : t ? (p.sex === 'f' ? 15 : 11) : (p.sex === 'f' && p.age < 51) ? 18 : 8, 'мг', [['говядина, говяжья печень (халяль)', ''], ['чечевица, фасоль + овощи с витамином C', ''], ['гречка', '']], 'Чай и кофе мешают усвоению железа - пейте их через 1-2 часа после еды.'],
+  ['Витамин B12', (p, t, g) => g === 'preg' ? 2.6 : g === 'lact' ? 2.8 : 2.4, 'мкг', [['говядина, печень (халяль)', ''], ['рыба', 'fish'], ['яйца', 'egg'], ['молочные продукты', 'milk']], 'После 50 лет, при приёме метформина и без продуктов животного происхождения обсудите анализ B12 с врачом.'],
+  ['Фолаты (витамин B9)', (p, t, g) => g === 'preg' ? 600 : g === 'lact' ? 500 : 400, 'мкг', [['чечевица, фасоль, нут', ''], ['зелень, шпинат', 'celery'], ['брокколи, капуста', '']], 'Женщинам, которые планируют беременность, фолиевую кислоту назначает врач.'],
+  ['Магний', (p, t, g) => g === 'preg' ? (p.age >= 31 ? 360 : 350) : t ? (p.sex === 'm' ? 410 : 360) : p.sex === 'm' ? (p.age >= 31 ? 420 : 400) : (p.age >= 31 ? 320 : 310), 'мг', [['гречка, пшено', ''], ['тыквенные семечки', ''], ['фасоль, нут', ''], ['овсянка', 'gluten']]],
+  ['Йод', (p, t, g) => g === 'preg' ? 220 : g === 'lact' ? 290 : 150, 'мкг', [['йодированная соль (в пределах дневной нормы соли)', ''], ['морская рыба', 'fish'], ['молочные продукты', 'milk'], ['яйца', 'egg']]],
+  ['Цинк', (p, t, g) => g === 'preg' ? 11 : g === 'lact' ? 12 : t ? (p.sex === 'm' ? 11 : 9) : p.sex === 'm' ? 11 : 8, 'мг', [['говядина (халяль)', ''], ['тыквенные семечки', ''], ['чечевица, нут', '']]],
+  ['Калий', (p, t, g) => g === 'preg' ? 2900 : g === 'lact' ? 2800 : t ? (p.sex === 'm' ? 3000 : 2300) : p.sex === 'm' ? 3400 : 2600, 'мг', [['картофель в мундире', ''], ['фасоль, чечевица', ''], ['бананы, курага', ''], ['кефир', 'milk']]],
+  ['Витамин C', (p, t, g) => g === 'preg' ? 85 : g === 'lact' ? 120 : t ? (p.sex === 'm' ? 75 : 65) : p.sex === 'm' ? 90 : 75, 'мг', [['квашеная капуста', ''], ['сладкий перец', ''], ['отвар шиповника', ''], ['цитрусовые, киви', 'citrus']]],
+];
+function nutrList(p) {
+  const t = +p.age < 19, g = p.conds.includes('pregnancy') ? 'preg' : p.conds.includes('lactation') ? 'lact' : '';
+  const alg = new Set(p.allergies.concat(p.conds.includes('celiac') ? ['gluten'] : []));
+  const ckd = p.conds.some(c => ['ckd35', 'dialysis'].includes(c));
+  return NUTR.map(([n, f, u, foods, note]) => {
+    const v = f(p, t, g), fs = foods.filter(x => !x[1] || !alg.has(x[1])).map(x => x[0]);
+    let nt = note || '';
+    if (n === 'Калий' && ckd) nt = 'При болезни почек норму калия задаёт врач по анализу крови - не увеличивайте калий сами.';
+    return {n, v: typeof v === 'number' ? String(v).replace('.', ',') + ' ' + u : v, fs, nt};
+  });
+}
+function nutrCard(p) {
+  return `<details class="card"><summary><b>💊 Витамины и минералы: сколько нужно в день</b></summary>
+    <p class="small muted">Нормы для вашего пола и возраста${p.conds.includes('pregnancy') ? ', беременность' : p.conds.includes('lactation') ? ', кормление грудью' : ''}. Лучше всего получать их из еды. Таблетки и дозы - только по назначению врача.</p>
+    ${nutrList(p).map(x => `<div class="nutr"><div><b>${x.n}</b> <span class="badge">${x.v}</span></div><div class="small">Где взять: ${esc(x.fs.join(', ') || 'обсудите с врачом')}</div>${x.nt ? `<div class="small muted">${x.nt}</div>` : ''}</div>`).join('')}
+    ${sourcesHtml(['ods', 'mr_norms'])}</details>`;
+}
+
 function targetsCard(p) {
   const c = calc(p);
   return `<div class="card"><div class="t">Ваша норма в день</div>
     <div class="nums"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)}</b><span>белки, г</span></div><div><b>${r0(c.fat)}</b><span>жиры, г</span></div><div><b>${r0(c.carb)}</b><span>углеводы, г</span></div></div>
-    <div class="s">ИМТ ${c.bmi.toFixed(1)} - ${c.bmiCat}. Цель: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
+    <div class="s">${bmiInfo(p) && !bmiInfo(p).kid ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
     ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>`;
 }
 const DISCLAIMER = '<p class="muted small">Приложение основано на клинических рекомендациях и не заменяет консультацию врача. При беременности, у детей, при тяжёлых болезнях почек, печени и онкологии питание подбирается индивидуально с врачом.</p>';
@@ -475,33 +543,99 @@ const views = {
   profile() {
     setTab('profile');
     const p = profile(), groups = [...new Set(CONDS.map(c => c.g))];
+    const STEPS = ['О вас', 'Активность и цель', 'Болезни', 'Аллергия', 'Город и бюджет'];
+    const radio = (name, val, txt, sub, on) => `<label class="wopt"><input type="radio" name="${name}" value="${val}" ${on ? 'checked' : ''}><span><b>${txt}</b>${sub ? `<small>${sub}</small>` : ''}</span></label>`;
+    const num = (id, lbl, ph, v, dec) => `<div><label for="${id}">${lbl}</label><input type="text" id="${id}" inputmode="${dec ? 'decimal' : 'numeric'}" autocomplete="off" maxlength="5" placeholder="${ph}" value="${esc(v)}"></div>`;
+    const nav = (i) => `<div class="wz-nav">${i > 1 ? '<button class="btn gray" data-go="-1">← Назад</button>' : ''}<button class="btn" data-go="1">${i < STEPS.length ? 'Далее →' : '✅ Сохранить и составить меню'}</button></div><div class="wz-msg"></div>`;
     app.innerHTML = `<h1>Анкета</h1>
-      <label>Пол</label><div class="seg"><label><input type="radio" name="sex" value="f" ${p.sex === 'f' ? 'checked' : ''}><span>Женский</span></label><label><input type="radio" name="sex" value="m" ${p.sex === 'm' ? 'checked' : ''}><span>Мужской</span></label></div>
-      <div class="grid3"><div><label>Возраст</label><input type="number" id="age" min="14" max="110" value="${esc(p.age)}"></div><div><label>Рост, см</label><input type="number" id="height" min="100" max="230" value="${esc(p.height)}"></div><div><label>Вес, кг</label><input type="number" id="weight" min="30" max="300" step="0.1" value="${esc(p.weight)}"></div></div>
-      <label>Физическая активность</label><select id="act">${ACT.map(a => `<option value="${a[0]}" ${a[0] == p.act ? 'selected' : ''}>${a[1]}</option>`).join('')}</select>
-      <label>Цель</label><select id="goal">${[['auto', 'Подобрать автоматически'], ['lose', 'Снизить вес'], ['keep', 'Сохранить вес'], ['gain', 'Набрать вес']].map(g => `<option value="${g[0]}" ${g[0] === p.goal ? 'selected' : ''}>${g[1]}</option>`).join('')}</select>
-      <h2>🏙 Город</h2><input id="city" list="cities" value="${esc(p.city)}" placeholder="Начните вводить город"><datalist id="cities">${CITIES.map(c => `<option value="${esc(c[0])}">`).join('')}</datalist>
-      <p class="muted small">Цены продуктов пересчитываются под ваш город.</p>
-      <h2>💰 Бюджет на питание</h2>
-      <div class="grid3"><div><label>Сумма, ₽</label><input type="number" id="budget" min="0" value="${esc(p.budget)}"></div><div><label>За</label><select id="per">${Object.entries(PER).map(([k, v]) => `<option value="${k}" ${k === p.per ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div><div><label>Человек</label><input type="number" id="people" min="1" max="10" value="${esc(p.people)}"></div></div>
-      <h2>🩺 Болезни и состояния</h2><p class="muted small">Отметьте всё, что есть (диагнозы врача).</p>
-      ${groups.map(g => `<details ${CONDS.some(c => c.g === g && p.conds.includes(c.id)) ? 'open' : ''}><summary>${g} <span class="cnt">${CONDS.filter(c => c.g === g && p.conds.includes(c.id)).length || ''}</span></summary>${CONDS.filter(c => c.g === g).map(c => `<label class="chk"><input type="checkbox" name="cond" value="${c.id}" ${p.conds.includes(c.id) ? 'checked' : ''}> ${esc(c.n)}</label>`).join('')}</details>`).join('')}
-      <h2>⚠️ Аллергия и непереносимость</h2>
-      ${window.ALLERGENS.map(a => `<label class="chk"><input type="checkbox" name="alg" value="${a[0]}" ${p.allergies.includes(a[0]) ? 'checked' : ''}> ${esc(a[1])}</label>`).join('')}
-      <button class="btn block" id="save" style="margin-top:16px">Сохранить и составить меню</button><div id="msg"></div>`;
-    $('#save').onclick = () => {
+      <div class="wz-top"><div class="wz-bar"><div></div></div><div class="wz-dots">${STEPS.map((t, i) => `<button data-step="${i + 1}" title="${t}">${i + 1}</button>`).join('')}</div><div class="wz-title"></div></div>
+      <section class="wz-step" data-s="1">
+        <p class="muted">Это займёт 1-2 минуты. Не хотите заполнять? <a href="#/talk">🎤 Расскажите голосом</a> - ИИ заполнит сам.</p>
+        <label>Пол</label><div class="seg big"><label><input type="radio" name="sex" value="f" ${p.sex === 'f' ? 'checked' : ''}><span>👩 Женщина</span></label><label><input type="radio" name="sex" value="m" ${p.sex === 'm' ? 'checked' : ''}><span>👨 Мужчина</span></label></div>
+        <div class="grid3">${num('age', 'Возраст, лет', 'напр. 45', p.age)}${num('height', 'Рост, см', 'напр. 165', p.height)}${num('weight', 'Вес, кг', 'напр. 70', p.weight, 1)}</div>
+        <div id="bmibox"></div>${nav(1)}</section>
+      <section class="wz-step" data-s="2">
+        <label>Сколько вы двигаетесь?</label><div class="wopts">${ACT.map(a => { const m = a[1].match(/^(.*?)\s*\((.*)\)$/) || [0, a[1], '']; return radio('act', a[0], m[1], m[2], a[0] == (p.act || 1.375)); }).join('')}</div>
+        <label>Какая цель?</label><div class="wopts">${[['auto', 'Подберите за меня', 'По ИМТ и болезням - так проще всего'], ['lose', 'Снизить вес', ''], ['keep', 'Сохранить вес', ''], ['gain', 'Набрать вес', '']].map(g => radio('goal', g[0], g[1], g[2], g[0] === (p.goal || 'auto'))).join('')}</div>
+        <div id="goalhint"></div>${nav(2)}</section>
+      <section class="wz-step" data-s="3">
+        <p class="muted">Отметьте диагнозы, которые поставил врач. Если болезней нет - просто нажмите «Далее».</p>
+        <input type="search" id="cq" placeholder="🔍 Найти: диабет, гастрит, давление...">
+        <div class="wz-sel" id="csel"></div>
+        <div id="clist">${groups.map(g => `<details ${CONDS.some(c => c.g === g && p.conds.includes(c.id)) ? 'open' : ''}><summary>${g}</summary>${CONDS.filter(c => c.g === g).map(c => `<label class="chk"><input type="checkbox" name="cond" value="${c.id}" ${p.conds.includes(c.id) ? 'checked' : ''}> ${esc(c.n)}</label>`).join('')}</details>`).join('')}</div>
+        ${nav(3)}</section>
+      <section class="wz-step" data-s="4">
+        <p class="muted">Отметьте продукты, от которых бывает аллергия или плохо. Нет аллергии - нажмите «Далее».</p>
+        <div class="achips">${window.ALLERGENS.map(a => `<label class="achip"><input type="checkbox" name="alg" value="${a[0]}" ${p.allergies.includes(a[0]) ? 'checked' : ''}><span>${esc(a[1])}</span></label>`).join('')}</div>
+        ${nav(4)}</section>
+      <section class="wz-step" data-s="5">
+        <label for="city">Ваш город</label><input id="city" list="cities" value="${esc(p.city)}" placeholder="Начните вводить город"><datalist id="cities">${CITIES.map(c => `<option value="${esc(c[0])}">`).join('')}</datalist>
+        <p class="muted small">Цены продуктов считаем по вашему городу. Нет в списке - выберите ближайший крупный.</p>
+        <label for="budget">Сколько готовы тратить на еду, ₽</label><input type="number" id="budget" inputmode="numeric" placeholder="сумма в рублях" value="${esc(p.budget)}">
+        <div class="seg">${Object.entries(PER).map(([k, v]) => `<label><input type="radio" name="per" value="${k}" ${k === (p.per || 'month') ? 'checked' : ''}><span>в ${v[0]}</span></label>`).join('')}</div>
+        <p class="muted small">Не знаете - оставьте пустым: покажем, сколько стоит меню.</p>
+        <label for="people">На сколько человек готовите</label><input type="number" id="people" inputmode="numeric" min="1" max="10" value="${esc(p.people || 1)}">
+        ${nav(5)}</section>`;
+    let cur = 1;
+    const collect = () => {
       const q = profile();
       q.sex = ($('input[name=sex]:checked') || {}).value || '';
-      ['age', 'height', 'weight', 'budget', 'people'].forEach(k => q[k] = $('#' + k).value);
-      q.act = +$('#act').value; q.goal = $('#goal').value; q.per = $('#per').value;
+      ['age', 'height', 'weight', 'budget', 'people'].forEach(k => q[k] = $('#' + k).value.replace(',', '.').trim());
+      q.act = +(($('input[name=act]:checked') || {}).value || 1.375);
+      q.goal = ($('input[name=goal]:checked') || {}).value || 'auto';
+      q.per = ($('input[name=per]:checked') || {}).value || q.per;
       const city = CITIES.find(c => c[0].toLowerCase() === $('#city').value.trim().toLowerCase());
-      if (!city) { $('#msg').innerHTML = '<div class="warn">Выберите город из списка (если вашего нет - ближайший крупный).</div>'; return; }
-      q.city = city[0];
+      if (city) q.city = city[0];
       q.conds = $$('input[name=cond]:checked').map(i => i.value);
       q.allergies = $$('input[name=alg]:checked').map(i => i.value);
-      if (!filled(q)) { $('#msg').innerHTML = '<div class="warn">Укажите пол, возраст, рост и вес.</div>'; return; }
-      saveProfile(q); location.hash = '#/menu';
+      return {q, city};
     };
+    const errs1 = q => [!q.sex && 'пол', !(+q.age >= 14 && +q.age <= 110) && 'возраст (от 14 до 110 лет)', !(+q.height >= 100 && +q.height <= 230) && 'рост в сантиметрах (100-230)', !(+q.weight >= 30 && +q.weight <= 300) && 'вес в килограммах (30-300)'].filter(Boolean);
+    const refresh = () => {
+      const {q} = collect();
+      $('#bmibox').innerHTML = bmiHtml(q);
+      const sel = CONDS.filter(c => q.conds.includes(c.id));
+      $('#csel').innerHTML = sel.length ? 'Выбрано: ' + sel.map(c => `<span class="badge">${esc(c.n)}</span>`).join(' ') : '';
+      if (filled(q)) {
+        const c = calc(q), g = {lose: 'снижение веса', keep: 'сохранение веса', gain: 'набор веса'}[c.goal];
+        $('#goalhint').innerHTML = `<div class="tip">${q.goal === 'auto' ? `По вашему ИМТ (${c.bmi.toFixed(1).replace('.', ',')}) и болезням подойдёт: <b>${g}</b>.` : `Выбрано: <b>${g}</b>.`} Норма - около ${c.kcal} ккал в день.</div>`;
+      }
+    };
+    const show = n => {
+      cur = n;
+      $$('.wz-step').forEach(e => e.hidden = +e.dataset.s !== n);
+      $('.wz-bar div').style.width = (n / STEPS.length * 100) + '%';
+      $('.wz-title').textContent = `Шаг ${n} из ${STEPS.length}: ${STEPS[n - 1]}`;
+      $$('.wz-dots button').forEach(b => { b.classList.toggle('on', +b.dataset.step === n); b.classList.toggle('done', +b.dataset.step < n); });
+      $$('.wz-msg').forEach(m => m.innerHTML = '');
+      refresh(); window.scrollTo(0, 0);
+    };
+    const go = n => {
+      const {q, city} = collect(), msg = $(`.wz-step[data-s="${cur}"] .wz-msg`);
+      if (n > cur && cur === 1) { const e = errs1(q); if (e.length) { msg.innerHTML = `<div class="warn">Укажите: ${e.join(', ')}.</div>`; return; } }
+      if (n > 1 && cur !== 1 && errs1(q).length) n = 1;
+      if (filled(q)) saveProfile(q);
+      if (n > STEPS.length) {
+        if (!city) { msg.innerHTML = '<div class="warn">Выберите город из списка (если вашего нет - ближайший крупный).</div>'; return; }
+        saveProfile(q); location.hash = '#/menu'; return;
+      }
+      show(Math.max(1, n));
+    };
+    app.onclick = e => {
+      const b = e.target.closest('[data-go],[data-step]');
+      if (!b || !app.contains(b) || !$('.wz-top')) return;
+      go(b.dataset.go ? cur + +b.dataset.go : +b.dataset.step);
+    };
+    app.oninput = app.onchange = e => { if ($('.wz-top') && e.target.closest('.wz-step')) refresh(); };
+    $('#cq').oninput = () => {
+      const v = $('#cq').value.trim().toLowerCase();
+      $$('#clist details').forEach(d => {
+        let any = false;
+        d.querySelectorAll('.chk').forEach(l => { const ok = !v || l.textContent.toLowerCase().includes(v); l.hidden = !ok; any = any || ok; });
+        d.hidden = !any; if (v) d.open = any;
+      });
+    };
+    show(1);
   },
 
   menu(period) {
@@ -524,6 +658,7 @@ const views = {
     app.innerHTML = `<h1>Меню</h1>
       <div class="seg">${Object.entries(PER).map(([k, v]) => `<label><input type="radio" name="per" value="${k}" ${k === period ? 'checked' : ''}><span>На ${v[0]}</span></label>`).join('')}</div>
       ${targetsCard(p)}
+      ${nutrCard(p)}
       <div class="card"><div class="t">💰 Стоимость (${esc(p.city)})</div><div class="nums"><div><b>${rub(plan.dayCost * people)}</b><span>в день</span></div><div><b>${rub(plan.dayCost * 7 * people)}</b><span>в неделю</span></div><div><b>${rub(plan.dayCost * 30 * people)}</b><span>в месяц</span></div></div><div class="s">На ${people} чел., цены ориентировочные (эконом-сегмент сетевых магазинов). Блюда только халяль.</div></div>
       ${budgetHtml}
       ${plan.protWarn ? `<div class="warn">${esc(plan.protWarn)}</div>` : ''}
@@ -670,7 +805,7 @@ const views = {
       <div class="tip">Коротко: <b>1)</b> расскажите о себе → <b>2)</b> проверьте анкету → <b>3)</b> выберите, как удобно питаться → <b>4)</b> откройте меню и список покупок → <b>5)</b> готовьте по рецептам → <b>6)</b> спрашивайте ИИ.</div>
       ${step(1, 'Установите приложение на телефон', ['<b>Android (Chrome):</b> нажмите ⋮ справа вверху → «Добавить на главный экран».', '<b>iPhone (Safari):</b> нажмите кнопку «Поделиться» (квадрат со стрелкой) → «На экран «Домой»».', 'Теперь приложение открывается с иконки, как обычное. Меню и рецепты работают даже без интернета.'])}
       ${step(2, 'Расскажите о себе - голосом или текстом', ['Откройте вкладку <b>🎤 О себе</b> внизу.', 'Нажмите <b>«Говорить»</b> и разрешите доступ к микрофону. Говорите спокойно, как врачу.', 'Расскажите: что беспокоит и какие болезни; пол, возраст, рост, вес; аллергии; город; сколько готовы тратить на еду (в день, неделю или месяц); готовите сами или покупаете готовое; что хотите получить.', 'Нажмите <b>«Остановить»</b>, потом <b>«Разобрать и заполнить анкету»</b>. ИИ сам заполнит анкету.', 'Если появилось предупреждение ⚠️ - не откладывайте визит к врачу.', 'Нажмите <b>«Применить и составить меню»</b>.'], ['#/talk', '🎤 Рассказать о себе'])}
-      ${step(3, 'Проверьте анкету', ['Нажмите 👤 вверху экрана.', 'Проверьте пол, возраст, рост, вес и активность - от них считается норма калорий.', 'Выберите город - цены пересчитаются под него.', 'Укажите бюджет и за какой срок (день, неделя, месяц), и на сколько человек.', 'Отметьте болезни (только те, что поставил врач) и аллергии.', 'Нажмите <b>«Сохранить и составить меню»</b>.'], ['#/profile', '👤 Открыть анкету'])}
+      ${step(3, 'Проверьте анкету', ['Нажмите 👤 вверху экрана. Анкета идёт по шагам: 5 коротких экранов, внизу кнопки «Назад» и «Далее».', 'Шаг 1: пол, возраст, рост и вес. Сразу появится <b>ИМТ</b> (индекс массы тела) - он показывает, подходит ли вес к росту, и какой вес для вас здоровый. ИМТ учитывают меню, советы и ИИ.', 'Шаг 2: сколько вы двигаетесь и цель. Не знаете цель - оставьте «Подберите за меня»: приложение выберет её по ИМТ и болезням.', 'Шаг 3: болезни - начните вводить название в поиске (только диагнозы врача).', 'Шаг 4: аллергия - нажмите на продукты, от которых плохо.', 'Шаг 5: город, бюджет и на сколько человек. Нажмите <b>«Сохранить и составить меню»</b>.'], ['#/profile', '👤 Открыть анкету'])}
       ${step(4, 'Выберите, как вам удобно питаться', ['Откройте <b>🍽 Стратегию питания</b> (на главной).', 'Выберите: готовлю сам(а), смешанно или покупаю готовое.', 'Укажите, сколько времени есть на готовку и где обедаете.', 'Приложение составит план: что готовить, что покупать, как выбирать готовую еду, сколько это стоит.'], ['#/style', '🍽 Стратегия питания'])}
       ${step(5, 'Откройте меню на день, неделю или месяц', ['Вкладка <b>📅 Меню</b>. Сверху выберите срок: на день, на неделю или на месяц.', 'Вверху - ваша норма: калории, белки, жиры, углеводы, соль.', 'Ниже - стоимость в вашем городе и укладываемся ли в бюджет.', 'Нажмите на любое блюдо - откроется рецепт.', 'Не нравится меню - нажмите <b>«Другое меню»</b>. Нужна бумага - <b>«Печать»</b>.', 'Внизу - советы по вашим болезням со ссылками на рекомендации.'], ['#/menu', '📅 Меню'])}
       ${step(6, 'Купите продукты по списку', ['В меню нажмите <b>🛒 Покупки</b>.', 'Список уже посчитан на выбранный срок и количество человек, с примерной ценой.', 'Цены в вашем магазине другие? Впишите свои в ⚙️ Настройках - всё пересчитается.'], ['#/shop', '🛒 Покупки'])}
@@ -985,7 +1120,8 @@ function systemLabs(p, rec, evs, refs) {
 4. Не назначай и не отменяй лекарства, не называй дозы витаминов и добавок - только «обсудите с врачом».
 5. Каждое медицинское утверждение помечай ключом источника [src:ключ] или [pmНОМЕР] ТОЛЬКО из списков ниже. Ничего не придумывай от себя: если в справочнике и источниках этого нет - не пиши.
 6. Питание только халяль.
-7. В конце: «Это не диагноз и не замена консультации врача.»
+7. Учитывай ИМТ из анкеты как ориентир, а не диагноз: при избыточном весе советуй плавное снижение, при дефиците массы - не худеть, после 65 лет оптимум ИМТ 22-27, при беременности и до 18 лет вес оценивает врач.
+8. В конце: «Это не диагноз и не замена консультации врача.»
 
 АНКЕТА:
 ${profileText(p)}
@@ -1160,6 +1296,7 @@ function showIntake(o, text, ai, err) {
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  app.onclick = app.oninput = app.onchange = null;
   (views[parts[0]] || views.home)(parts[1], parts[2]);
   window.scrollTo(0, 0);
 }
