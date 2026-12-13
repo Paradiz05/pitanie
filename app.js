@@ -613,11 +613,9 @@ const views = {
       const {q, city} = collect(), msg = $(`.wz-step[data-s="${cur}"] .wz-msg`);
       if (n > cur && cur === 1) { const e = errs1(q); if (e.length) { msg.innerHTML = `<div class="warn">Укажите: ${e.join(', ')}.</div>`; return; } }
       if (n > 1 && cur !== 1 && errs1(q).length) n = 1;
+      if (n > STEPS.length && !city) { msg.innerHTML = '<div class="warn">Выберите город из списка (если вашего нет - ближайший крупный).</div>'; return; }
       if (filled(q)) saveProfile(q);
-      if (n > STEPS.length) {
-        if (!city) { msg.innerHTML = '<div class="warn">Выберите город из списка (если вашего нет - ближайший крупный).</div>'; return; }
-        saveProfile(q); location.hash = '#/menu'; return;
-      }
+      if (n > STEPS.length) { location.hash = '#/menu'; return; }
       show(Math.max(1, n));
     };
     app.onclick = e => {
