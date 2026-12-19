@@ -502,12 +502,14 @@ function foodVerdict(f, p, R) {
   const who = x => cs.filter(c => (c.ex || []).includes(x) || (c.lim && c.lim[x] != null)).map(c => c.n.toLowerCase()).join(', ');
   const alg = (f.a || []).filter(a => R.exA.has(a));
   if (alg.length) return ['no', 'Нельзя: аллергия или непереносимость из анкеты (' + alg.map(a => (window.ALLERGENS.find(x => x[0] === a) || [a, a])[1].toLowerCase()).join(', ') + ').'];
-  const ex = t.filter(x => R.ex.has(x));
+  const kid = p.conds.some(c => ['ckd35', 'dialysis'].includes(c));
+  const ex = t.filter(x => R.ex.has(x) && !(kid && (x === 'high_potassium' || x === 'high_phosphorus')));
   if (ex.length) return ['no', 'Лучше исключить: ' + ex.map(x => (TAGL[x] || x) + (who(x) ? ' (при: ' + who(x) + ')' : x === 'lactose' ? ' (непереносимость лактозы)' : '')).join('; ') + '.'];
-  const out = [], kid = p.conds.some(c => ['ckd35', 'dialysis'].includes(c));
+  const out = [];
   t.filter(x => R.lim[x] != null).forEach(x => out.push(`${TAGL[x] || x} - не чаще ${R.lim[x]} раз в неделю (при: ${who(x)})`));
   if (kid && t.includes('high_potassium')) out.push('много калия - сколько можно, решает врач по анализу калия');
   if (kid && t.includes('high_phosphorus')) out.push('много фосфора - сколько можно, решает врач по анализу фосфора');
+  if (t.includes('vitK') && p.conds.includes('warfarin')) out.push('много витамина K - при варфарине ешьте примерно одинаковое количество каждую неделю, без резких изменений; МНО контролирует врач');
   if (t.includes('high_sodium') && cs.some(c => c.na)) out.push('много соли - редко и небольшой порцией');
   if (R.noRaw && t.some(x => x === 'veg' || x === 'fruit')) out.push('только после тепловой обработки: варёное, тушёное, запечённое');
   if (R.soft) out.push('в щадящем виде: отварное или на пару, мягкое или протёртое');
