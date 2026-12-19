@@ -601,8 +601,8 @@ function medsText(p) {
 }
 const REM_DEF = n => ({3: ['08:00', '13:00', '19:00'], 4: ['08:00', '12:30', '16:00', '19:00'], 5: ['08:00', '11:00', '13:30', '16:30', '19:30'], 6: ['07:30', '10:30', '13:00', '16:00', '19:00', '21:00']})[Math.max(3, Math.min(6, n || 4))];
 function remGet() {
-  const p = profile(), n = filled(p) ? calc(p).meals : 4;
-  return Object.assign({meals: REM_DEF(n).map(t => ({t, on: true})), mealsOn: true, water: {on: true, from: '09:00', to: '21:00', every: 2}, meds: [], lab: {d: '', n: ''}}, store.get('rem', {}));
+  const p = profile(), n = filled(p) ? calc(p).meals : 4, w = filled(p) ? waterInfo(p) : null;
+  return Object.assign({meals: REM_DEF(n).map(t => ({t, on: true})), mealsOn: true, water: {on: !(w && !w.d), from: '09:00', to: '21:00', every: 2}, meds: [], lab: {d: '', n: ''}}, store.get('rem', {}));
 }
 const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const toMin = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
