@@ -165,6 +165,8 @@ function planDays(p, nDays, seed, costW) {
   const c = calc(p), R = rules(p), ck = cityK(p.city), nMeals = Math.min(6, c.meals);
   const pool = {b: [], s: [], soup: [], m: []};
   DISHES.forEach(d => { if (!dishBlock(d, R)) pool[d.t].push(d); });
+  const nolike = new Set(store.get('nolike', []));
+  Object.keys(pool).forEach(t => { const f = pool[t].filter(d => !nolike.has(d.id)); if (f.length) pool[t] = f; });
   if (!pool.soup.length) pool.soup = pool.m;
   const notes = [], overTags = new Set();
   let slots = SLOTS[nMeals].map(([t, share], i) => [t, share, SLOT_NAME(i, nMeals)]);
@@ -293,6 +295,7 @@ function profileText(p) {
   parts.push('Аллергии/непереносимость: ' + (p.allergies.map(id => (window.ALLERGENS.find(a => a[0] === id) || [])[1]).filter(Boolean).join('; ') || 'нет'));
   parts.push('Город: ' + p.city);
   if (+p.budget) parts.push('Бюджет на питание: ' + p.budget + ' руб. в ' + PER[p.per][0] + ' на ' + (p.people || 1) + ' чел.');
+  if (filled(p) && waterInfo(p)) parts.push('Вода: ' + waterInfo(p).t + ' ' + waterInfo(p).src.map(k => '[src:' + k + ']').join(' '));
   if (filled(p)) parts.push('Суточные нормы витаминов и минералов (NIH ODS) [src:ods]: ' + nutrList(p).map(x => x.n + ' ' + x.v).join('; '));
   if (p.story) parts.push('Жалобы своими словами: ' + p.story);
   if (p.want) parts.push('Чего хочет: ' + p.want);
@@ -480,12 +483,49 @@ function nutrCard(p) {
     ${sourcesHtml(['ods', 'mr_norms'])}</details>`;
 }
 
+function waterInfo(p) {
+  const a = +p.age, has = (...ids) => ids.some(id => p.conds.includes(id));
+  if (!(a >= 14)) return null;
+  if (has('hf', 'cirrhosis', 'dialysis', 'ckd35')) return {t: 'Сколько пить при вашей болезни, назначает врач: при сердечной недостаточности, циррозе и болезни почек 3-5 стадии часто нужно ограничение жидкости.', src: ['efsa_water']};
+  let l = p.sex === 'm' ? 2.5 : 2.0;
+  if (has('pregnancy')) l += 0.3;
+  if (has('lactation')) l += 0.7;
+  const src = ['efsa_water'], fx = x => String(Math.round(x * 10) / 10).replace('.', ',');
+  let t = `Воды в сумме около ${fx(l)} л в день: примерно ${fx(l * 0.8)} л - питьё (вода, чай, супы, напитки), остальное даёт еда. В жару и при нагрузках нужно больше.`;
+  if (a >= 65) { t += ' После 65 лет жажда слабее - пейте понемногу в течение дня, не дожидаясь жажды.'; src.push('geri_espen'); }
+  if (has('stones_ox', 'stones_ur')) { t += ' При камнях в почках пейте столько, чтобы мочи было не меньше 2-2,5 л в день (обычно 2,5-3 л жидкости), если врач не ограничил.'; src.push('eau_stones'); }
+  return {t, src};
+}
+const TAGL = {sugar: 'сахар', high_gi: 'быстрые углеводы', refined: 'рафинированный продукт', saturated: 'насыщенные жиры', fatty: 'жирный продукт', red_meat: 'красное мясо', high_purine: 'много пуринов', purine_mod: 'есть пурины', high_potassium: 'много калия', high_phosphorus: 'много фосфора', high_sodium: 'много соли', high_oxalate: 'много оксалатов', high_fodmap: 'может вызывать вздутие (FODMAP)', coarse: 'грубая клетчатка', gas: 'вызывает газы', acid: 'кислый продукт', vitK: 'много витамина K', vitA_high: 'очень много витамина A', organ: 'субпродукты', caffeine: 'кофеин', lactose: 'лактоза', starchy: 'крахмалистый продукт', fermented: 'ферментированный продукт'};
+function foodVerdict(f, p, R) {
+  const cs = p.conds.map(id => cond[id]).filter(Boolean), t = f.t || [];
+  const who = x => cs.filter(c => (c.ex || []).includes(x) || (c.lim && c.lim[x] != null)).map(c => c.n.toLowerCase()).join(', ');
+  const alg = (f.a || []).filter(a => R.exA.has(a));
+  if (alg.length) return ['no', 'Нельзя: аллергия или непереносимость из анкеты (' + alg.map(a => (window.ALLERGENS.find(x => x[0] === a) || [a, a])[1].toLowerCase()).join(', ') + ').'];
+  const ex = t.filter(x => R.ex.has(x));
+  if (ex.length) return ['no', 'Лучше исключить: ' + ex.map(x => (TAGL[x] || x) + (who(x) ? ' (при: ' + who(x) + ')' : x === 'lactose' ? ' (непереносимость лактозы)' : '')).join('; ') + '.'];
+  const out = [], kid = p.conds.some(c => ['ckd35', 'dialysis'].includes(c));
+  t.filter(x => R.lim[x] != null).forEach(x => out.push(`${TAGL[x] || x} - не чаще ${R.lim[x]} раз в неделю (при: ${who(x)})`));
+  if (kid && t.includes('high_potassium')) out.push('много калия - сколько можно, решает врач по анализу калия');
+  if (kid && t.includes('high_phosphorus')) out.push('много фосфора - сколько можно, решает врач по анализу фосфора');
+  if (t.includes('high_sodium') && cs.some(c => c.na)) out.push('много соли - редко и небольшой порцией');
+  if (R.noRaw && t.some(x => x === 'veg' || x === 'fruit')) out.push('только после тепловой обработки: варёное, тушёное, запечённое');
+  if (R.soft) out.push('в щадящем виде: отварное или на пару, мягкое или протёртое');
+  if (out.length) return ['lim', 'Можно с ограничением: ' + out.join('; ') + '.'];
+  const good = cs.filter(c => (c.pref || []).some(x => t.includes(x))).map(c => c.n.toLowerCase());
+  return ['ok', good.length ? 'Можно и полезно при: ' + good.join(', ') + '.' : 'Можно.'];
+}
+const shareText = (title, text) => {
+  if (navigator.share) return navigator.share({title, text}).catch(() => {});
+  return navigator.clipboard.writeText(text).then(() => alert('Скопировано. Вставьте в мессенджер или заметки.'), () => alert('Не удалось скопировать'));
+};
 function targetsCard(p) {
   const c = calc(p);
   return `<div class="card"><div class="t">Ваша норма в день</div>
     <div class="nums"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)}</b><span>белки, г</span></div><div><b>${r0(c.fat)}</b><span>жиры, г</span></div><div><b>${r0(c.carb)}</b><span>углеводы, г</span></div></div>
     <div class="s">${bmiInfo(p) && bmiInfo(p).wrOk ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
-    ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>`;
+    ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
+    ${waterInfo(p) ? `<div class="s">💧 ${esc(waterInfo(p).t)} <span class="src">— ${waterInfo(p).src.map(srcLink).join('; ')}</span></div>` : ''}</div>`;
 }
 const DISCLAIMER = '<p class="muted small">Приложение основано на клинических рекомендациях и не заменяет консультацию врача. При беременности, у детей, при тяжёлых болезнях почек, печени и онкологии питание подбирается индивидуально с врачом.</p>';
 
@@ -505,6 +545,7 @@ const views = {
       </div>
       <a class="card" href="#/style"><div class="t">🍽 Стратегия питания</div><div class="s">${STYLE[p.style] ? STYLE[p.style][0] + ' ' + STYLE[p.style][1] + ' - открыть план' : 'Готовить самому или покупать готовое? Ответьте на 4 вопроса - составим план под вас'}</div></a>
       <a class="card" href="#/labs"><div class="t">🧪 Мои анализы</div><div class="s">Добавьте анализы вручную или фото бланка - объясним простыми словами, что в норме, что изменилось и что делать</div></a>
+      <a class="card" href="#/check"><div class="t">✅ Можно или нельзя?</div><div class="s">Найдите продукт и узнайте, подходит ли он вам при ваших болезнях и аллергиях</div></a>
       <a class="card" href="#/help"><div class="t">📖 Инструкция</div><div class="s">Как пользоваться приложением, чтобы получить максимум пользы - пошагово и простыми словами</div></a>
       ${filled(p) ? '<a class="btn gray block" href="#/talk">🎤 Рассказать о себе заново</a>' : ''}
       <a class="card" href="#/sources"><div class="t">📚 Доказательная база</div><div class="s">${Object.keys(SRC).length} источников: клинические рекомендации РФ, ВОЗ, обзоры Cochrane, ESPEN, ADA, ESC, KDIGO и др. ИИ дополнительно ищет свежие обзоры в PubMed.</div></a>
@@ -661,7 +702,8 @@ const views = {
       ${plan.protWarn ? `<div class="warn">${esc(plan.protWarn)}</div>` : ''}
       ${plan.notes.map(t => `<div class="tip">${esc(t)}</div>`).join('')}
       ${STYLE[p.style] ? `<a class="hint" href="#/style" style="display:block">${STYLE[p.style][0]} Ваша стратегия: ${esc(STYLE[p.style][1].toLowerCase())}. ${p.style === 'cook' ? 'Как готовить заранее и экономить' : 'Что из готового можно покупать'} - открыть план →</a>` : '<a class="hint" href="#/style" style="display:block">🍽 Готовите сами или покупаете готовое? Ответьте на 4 вопроса - подберём стратегию →</a>'}
-      <div class="row"><button class="btn gray" id="regen">🔄 Другое меню</button><a class="btn gray" href="#/shop">🛒 Покупки</a><button class="btn gray" id="print">🖨 Печать</button></div>
+      <div class="row"><button class="btn gray" id="regen">🔄 Другое меню</button><a class="btn gray" href="#/shop">🛒 Покупки</a><button class="btn gray" id="print">🖨 Печать</button><button class="btn gray" id="share">📤 Отправить</button></div>
+      <p class="muted small">Не нравится блюдо - нажмите 👎 рядом с ним, и меню подберёт замену. Сомневаетесь в продукте - <a href="#/check">проверьте, можно ли его вам</a>.</p>
       ${plan.days.map((day, i) => dayHtml(day, i, n)).join('')}
       ${tips.length ? `<h2>Рекомендации при ваших состояниях</h2>${tips.map(t => `<div class="why"><b>${esc(t[0])}:</b> ${esc(t[1])} <span class="src">— ${srcLink(t[2])}</span></div>`).join('')}` : ''}
       ${plan.c.cs.filter(c => c.avoid && c.avoid !== '-').map(c => `<div class="tip"><b>${esc(c.n)} - избегать:</b> ${esc(c.avoid)}</div>`).join('')}
@@ -669,6 +711,15 @@ const views = {
     $$('input[name=per]').forEach(r => r.onchange = () => location.hash = '#/menu/' + r.value);
     $('#regen').onclick = () => { store.set('seed', (seed * 7919 + 13) % 100000); views.menu(period); };
     $('#print').onclick = () => { $$('details').forEach(d => d.open = true); window.print(); };
+    $('#share').onclick = () => shareText(APP_NAME + ': меню', `${APP_NAME} - меню на ${PER[period][0]}, ${plan.c.kcal} ккал в день\n\n` + plan.days.map((day, i) => dayTitle(i, n) + '\n' + day.map(x => `- ${x.slot}: ${x.d.n} (${r0(x.n.kcal)} ккал)`).join('\n')).join('\n\n') + `\n\nСтоимость: ${rub(total)} за ${PER[period][0]} (${p.city}, на ${people} чел.)`);
+    $$('.nolike').forEach(b => b.onclick = () => {
+      const d = DISHES.find(x => x.id === b.dataset.id), s = new Set(store.get('nolike', [])), y = window.scrollY;
+      const open = $$('details.day').map(x => x.open);
+      s.add(b.dataset.id); store.set('nolike', [...s]); views.menu(period);
+      $$('details.day').forEach((x, i) => { x.open = !!open[i]; });
+      $('h1').insertAdjacentHTML('afterend', `<div class="okbox">«${esc(d ? d.n : '')}» больше не будет в меню - подобрана замена. Вернуть блюдо можно в Настройках.</div>`);
+      window.scrollTo(0, y);
+    });
   },
 
   shop(period) {
@@ -685,10 +736,12 @@ const views = {
       <div class="seg">${Object.entries(PER).map(([k, v]) => `<label><input type="radio" name="per" value="${k}" ${k === period ? 'checked' : ''}><span>На ${v[0]}</span></label>`).join('')}</div>
       <div class="card"><div class="t">Итого: ${rub(sum)}</div><div class="s">${esc(p.city)}, на ${people} чел. Мясо и птицу покупайте с маркировкой «халяль». Цены можно поправить в Настройках.</div></div>
       ${Object.entries(cats).map(([cat, items]) => `<h3>${esc(cat)}</h3><div class="list">${items.sort((a, b) => b.cost - a.cost).map(x => `<label class="chk shop"><input type="checkbox" data-id="${x.f.id}" ${got[x.f.id] ? 'checked' : ''}><span class="nm">${esc(x.f.n)}</span><span class="q">${x.qty}</span><span class="pr">${rub(x.cost)}</span></label>`).join('')}</div>`).join('')}
+      <button class="btn block" id="share">📤 Отправить список (что ещё не куплено)</button>
       <button class="btn gray block" id="clr">Снять все отметки</button>`;
     $$('input[name=per]').forEach(r => r.onchange = () => location.hash = '#/shop/' + r.value);
     $$('.shop input').forEach(i => i.onchange = () => { const g = store.get('got', {}); g[i.dataset.id] = i.checked; store.set('got', g); });
     $('#clr').onclick = () => { store.set('got', {}); views.shop(period); };
+    $('#share').onclick = () => { const g = store.get('got', {}); shareText(APP_NAME + ': покупки', `Список покупок на ${PER[period][0]} (${p.city})\n` + Object.entries(cats).map(([cat, items]) => { const l = items.filter(x => !g[x.f.id]); return l.length ? `\n${cat}:\n` + l.map(x => `- ${x.f.n} - ${x.qty}`).join('\n') : ''; }).join('') + `\n\nИтого около ${rub(sum)}`); };
   },
 
   recipes() {
@@ -804,8 +857,8 @@ const views = {
       ${step(2, 'Расскажите о себе - голосом или текстом', ['Откройте вкладку <b>🎤 О себе</b> внизу.', 'Нажмите <b>«Говорить»</b> и разрешите доступ к микрофону. Говорите спокойно, как врачу.', 'Расскажите: что беспокоит и какие болезни; пол, возраст, рост, вес; аллергии; город; сколько готовы тратить на еду (в день, неделю или месяц); готовите сами или покупаете готовое; что хотите получить.', 'Нажмите <b>«Остановить»</b>, потом <b>«Разобрать и заполнить анкету»</b>. ИИ сам заполнит анкету.', 'Если появилось предупреждение ⚠️ - не откладывайте визит к врачу.', 'Нажмите <b>«Применить и составить меню»</b>.'], ['#/talk', '🎤 Рассказать о себе'])}
       ${step(3, 'Проверьте анкету', ['Нажмите 👤 вверху экрана. Анкета идёт по шагам: 5 коротких экранов, внизу кнопки «Назад» и «Далее».', 'Шаг 1: пол, возраст, рост и вес. Сразу появится <b>ИМТ</b> (индекс массы тела) - он показывает, подходит ли вес к росту, и какой вес для вас здоровый. ИМТ учитывают меню, советы и ИИ.', 'Шаг 2: сколько вы двигаетесь и цель. Не знаете цель - оставьте «Подберите за меня»: приложение выберет её по ИМТ и болезням.', 'Шаг 3: болезни - начните вводить название в поиске (только диагнозы врача).', 'Шаг 4: аллергия - нажмите на продукты, от которых плохо.', 'Шаг 5: город, бюджет и на сколько человек. Нажмите <b>«Сохранить и составить меню»</b>.'], ['#/profile', '👤 Открыть анкету'])}
       ${step(4, 'Выберите, как вам удобно питаться', ['Откройте <b>🍽 Стратегию питания</b> (на главной).', 'Выберите: готовлю сам(а), смешанно или покупаю готовое.', 'Укажите, сколько времени есть на готовку и где обедаете.', 'Приложение составит план: что готовить, что покупать, как выбирать готовую еду, сколько это стоит.'], ['#/style', '🍽 Стратегия питания'])}
-      ${step(5, 'Откройте меню на день, неделю или месяц', ['Вкладка <b>📅 Меню</b>. Сверху выберите срок: на день, на неделю или на месяц.', 'Вверху - ваша норма: калории, белки, жиры, углеводы, соль.', 'Ниже - стоимость в вашем городе и укладываемся ли в бюджет.', 'Нажмите на любое блюдо - откроется рецепт.', 'Не нравится меню - нажмите <b>«Другое меню»</b>. Нужна бумага - <b>«Печать»</b>.', 'Внизу - советы по вашим болезням со ссылками на рекомендации.'], ['#/menu', '📅 Меню'])}
-      ${step(6, 'Купите продукты по списку', ['В меню нажмите <b>🛒 Покупки</b>.', 'Список уже посчитан на выбранный срок и количество человек, с примерной ценой.', 'Цены в вашем магазине другие? Впишите свои в ⚙️ Настройках - всё пересчитается.'], ['#/shop', '🛒 Покупки'])}
+      ${step(5, 'Откройте меню на день, неделю или месяц', ['Вкладка <b>📅 Меню</b>. Сверху выберите срок: на день, на неделю или на месяц.', 'Не нравится блюдо - нажмите 👎 рядом с ним, меню подберёт замену. Вернуть блюдо можно в ⚙ Настройках.', 'Кнопка <b>📤 Отправить</b> - переслать меню родным или врачу в мессенджер. Под нормой калорий указано, сколько вам пить воды в день.', 'Сомневаетесь в продукте - откройте <b>✅ Можно или нельзя?</b> на главной: там видно, подходит ли продукт при ваших болезнях и аллергиях.', 'Вверху - ваша норма: калории, белки, жиры, углеводы, соль.', 'Ниже - стоимость в вашем городе и укладываемся ли в бюджет.', 'Нажмите на любое блюдо - откроется рецепт.', 'Не нравится меню - нажмите <b>«Другое меню»</b>. Нужна бумага - <b>«Печать»</b>.', 'Внизу - советы по вашим болезням со ссылками на рекомендации.'], ['#/menu', '📅 Меню'])}
+      ${step(6, 'Купите продукты по списку', ['В меню нажмите <b>🛒 Покупки</b>.', 'Кнопка <b>📤 Отправить список</b> перешлёт то, что ещё не куплено - удобно, если в магазин идёт кто-то из семьи.', 'Список уже посчитан на выбранный срок и количество человек, с примерной ценой.', 'Цены в вашем магазине другие? Впишите свои в ⚙️ Настройках - всё пересчитается.'], ['#/shop', '🛒 Покупки'])}
       ${step(7, 'Готовьте по пошаговым рецептам', ['Вкладка <b>🥣 Рецепты</b>. Есть поиск и фильтр «подходит мне».', 'Кнопками − и + выберите число порций - граммы пересчитаются.', 'Отмечайте шаги галочкой «Сделано», чтобы не сбиться.'], ['#/recipes', '🥣 Рецепты'])}
       ${step(8, 'Спрашивайте ИИ-помощника', ['Вкладка <b>💬 ИИ</b>. Пишите или нажмите 🎤 и спросите голосом. Например: «Можно ли мне виноград при диабете?»', 'ИИ знает вашу анкету и отвечает по клиническим рекомендациям, обзорам Cochrane и исследованиям PubMed.', 'Перед ответом ИИ сам проверяет свой черновик: ищет ошибки и сверяет с источниками. Что он исправил - видно по кнопке «🔍 Проверка ответа».', 'Номера [1], [2] в ответе - это ссылки на доказательства. Нажмите <b>«📚 Показать источники»</b> под ответом, чтобы увидеть, откуда взята информация.', 'Ответ ИИ - подсказка, а не назначение. Лекарства меняет только врач.'], ['#/ai', '💬 Спросить ИИ'])}
       ${step(9, 'Добавляйте анализы', ['Вкладка <b>🧪 Анализы</b> → <b>«Добавить анализы»</b>.', 'Сфотографируйте бланк, вставьте текст или введите показатели вручную. Обязательно сверьте цифры с бланком.', 'Если на бланке есть норма (референсный интервал) - впишите её: у каждой лаборатории нормы немного свои.', 'Приложение покажет: ✅ норма, ⬆️ выше, ⬇️ ниже, и что изменилось с прошлого раза.', 'Нажмите <b>«Разобрать с ИИ»</b> - он простыми словами объяснит, что это значит и что делать, и сам проверит свой ответ по источникам.', 'Опасные значения подсвечиваются красным - тогда сразу звоните врачу.'], ['#/labs', '🧪 Открыть анализы'])}
@@ -835,6 +888,27 @@ const views = {
       <p class="muted small">Состав продуктов: Скурихин И.М. «Химический состав российских пищевых продуктов», USDA FoodData Central. Цены - ориентировочные, эконом-сегмент сетевых магазинов, пересчитаны по относительной стоимости продуктовой корзины в городах.</p>${DISCLAIMER}`;
   },
 
+  check() {
+    setTab('');
+    const p = profile(), R = rules(p), names = p.conds.map(id => cond[id] && cond[id].n).filter(Boolean);
+    const alg = p.allergies.map(id => (window.ALLERGENS.find(a => a[0] === id) || [])[1]).filter(Boolean);
+    const all = FOODS.map(f => [f, foodVerdict(f, p, R)]), ic = {no: '⛔', lim: '⚠️', ok: '✅'};
+    let fl = '';
+    app.innerHTML = `<h1>✅ Можно или нельзя?</h1>
+      <p class="muted small">${names.length || alg.length ? 'Проверка по анкете: ' + esc(names.concat(alg).join(', ')) + '.' : 'В анкете нет болезней и аллергий - проверка общая. <a href="#/profile">Заполнить анкету</a>'}</p>
+      <input id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
+      <div class="seg" id="cf">${[['', 'Все'], ['no', '⛔ Нельзя'], ['lim', '⚠️ Осторожно'], ['ok', '✅ Можно']].map(([k, v]) => `<label><input type="radio" name="cf" value="${k}" ${k ? '' : 'checked'}><span>${v}</span></label>`).join('')}</div>
+      <div id="cl"></div>
+      <div class="tip">Нет нужного продукта или блюда? Спросите <a href="#/ai">ИИ-помощника</a>, например: «Можно ли мне виноград?»</div>${DISCLAIMER}`;
+    const draw = () => {
+      const s = $('#cq').value.trim().toLowerCase(), l = all.filter(([f, v]) => (!fl || v[0] === fl) && (!s || f.n.toLowerCase().includes(s)));
+      $('#cl').innerHTML = l.length ? l.map(([f, v]) => `<div class="vf ${v[0]}"><b>${ic[v[0]]} ${esc(f.n)}</b><div class="s">${esc(v[1])}</div></div>`).join('') : '<p class="muted">Ничего не нашлось.</p>';
+    };
+    $('#cq').oninput = draw;
+    $$('input[name=cf]').forEach(r => r.onchange = () => { fl = r.value; draw(); });
+    draw();
+  },
+
   settings() {
     setTab('');
     const pr = store.get('prices', {});
@@ -845,10 +919,12 @@ const views = {
       <button class="btn block" id="save">Сохранить</button><div id="msg"></div>
       <h2>Свои цены (₽ за кг)</h2><p class="muted small">Если в вашем магазине цена другая - впишите её (для Москвы, город пересчитается автоматически). Пусто - по умолчанию.</p>
       <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
+      <h2>Убранные блюда</h2>${(() => { const nl = store.get('nolike', []).map(id => DISHES.find(d => d.id === id)).filter(Boolean); return nl.length ? `<p class="muted small">Этих блюд нет в меню: ${nl.map(d => esc(d.n)).join(', ')}.</p><button class="btn gray block" id="unlike">Вернуть все блюда в меню</button>` : '<p class="muted small">Пока нет. В меню нажмите 👎 рядом с блюдом, которое не нравится.</p>'; })()}
       <h2>Данные</h2><button class="btn gray block" id="wipe">Удалить все мои данные</button>
       <p class="muted small">Все данные хранятся только на вашем телефоне. В ИИ (GigaChat) отправляются вопрос, анкета и ваш рассказ - не пишите в них имя, фамилию и другие личные данные.</p>`;
     $('#save').onclick = () => { store.set('giga_key', $('#gkey').value.trim()); store.set('giga_model', $('#gmodel').value); $('#msg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
     $('#savep').onclick = () => { const o = {}; $$('.price').forEach(i => { if (i.value) o[i.dataset.id] = +i.value; }); store.set('prices', o); $('#msg').innerHTML = '<div class="okbox">Цены сохранены ✔</div>'; window.scrollTo(0, 0); };
+    if ($('#unlike')) $('#unlike').onclick = () => { store.set('nolike', []); views.settings(); };
     $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); location.hash = '#/'; } };
   }
 };
@@ -926,12 +1002,12 @@ function strategyHtml(p) {
   return head + blocks.join('') + (used.length ? sourcesHtml(used) : '');
 }
 
+const dayTitle = (i, n) => n === 1 ? 'Меню на день' : (n > 7 ? `Неделя ${Math.floor(i / 7) + 1}, ` : '') + ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'][i % 7] + (n > 7 ? ` (день ${i + 1})` : '');
 function dayHtml(day, i, n) {
   const sum = day.reduce((a, x) => (['kcal', 'p', 'f', 'c', 'cost'].forEach(k => a[k] += x.n[k]), a), {kcal: 0, p: 0, f: 0, c: 0, cost: 0});
-  const names = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
-  const title = n === 1 ? 'Меню на день' : (n > 7 ? `Неделя ${Math.floor(i / 7) + 1}, ` : '') + names[i % 7] + (n > 7 ? ` (день ${i + 1})` : '');
+  const title = dayTitle(i, n);
   return `<details class="day" ${i === 0 ? 'open' : ''}><summary><b>${title}</b><span class="muted small"> ${r0(sum.kcal)} ккал · Б${r0(sum.p)} Ж${r0(sum.f)} У${r0(sum.c)} · ${rub(sum.cost)}</span></summary>
-    ${day.map(x => `<a class="meal" href="#/r/${x.d.id}"><span class="sl">${x.slot}</span><span class="dn">${esc(x.d.n)}</span><span class="muted small">${x.k !== 1 ? 'порция ×' + String(x.k).replace('.', ',') + ' · ' : ''}${r0(x.n.kcal)} ккал · ${rub(x.n.cost)}</span></a>`).join('')}</details>`;
+    ${day.map(x => `<div class="mealrow"><a class="meal" href="#/r/${x.d.id}"><span class="sl">${x.slot}</span><span class="dn">${esc(x.d.n)}</span><span class="muted small">${x.k !== 1 ? 'порция ×' + String(x.k).replace('.', ',') + ' · ' : ''}${r0(x.n.kcal)} ккал · ${rub(x.n.cost)}</span></a><button class="nolike" data-id="${x.d.id}" title="Не нравится - заменить" aria-label="Не нравится - заменить">👎</button></div>`).join('')}</details>`;
 }
 // ---------- Самопроверка ответов ИИ ----------
 const REVIEW = `ПРОВЕРКА ОТВЕТА. Сейчас ты - строгий врач-рецензент. Перечитай последний ответ ассистента и придирчиво найди в нём минусы (в черновиках обычно есть хотя бы одна неточность, утверждение без источника или пропуск важного - но не выдумывай проблем, которых нет):

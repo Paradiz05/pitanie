@@ -10,6 +10,8 @@ window.SOURCES = {
   who_preg:   {t:'ВОЗ. Рекомендации по дородовой помощи (2016)', u:'https://www.who.int/publications/i/item/9789241549912'},
   who_diar:   {t:'ВОЗ. Диарейные болезни', u:'https://www.who.int/news-room/fact-sheets/detail/diarrhoeal-disease'},
   cr_rf:      {t:'Клинические рекомендации Минздрава РФ (рубрикатор)', u:'https://cr.minzdrav.gov.ru/'},
+  efsa_water: {t:'EFSA. Нормы потребления воды (Scientific Opinion on Dietary Reference Values for water, 2010)', u:'https://www.efsa.europa.eu/en/efsajournal/pub/1459'},
+  eau_stones: {t:'Европейская ассоциация урологов (EAU). Клинические рекомендации по мочекаменной болезни', u:'https://uroweb.org/guidelines/urolithiasis'},
   ods:        {t:'NIH Office of Dietary Supplements. Нормы витаминов и минералов (DRI), обзоры по каждому нутриенту', u:'https://ods.od.nih.gov/factsheets/list-all/'},
   mr_norms:   {t:'МР 2.3.1.0253-21 «Нормы физиологических потребностей в энергии и пищевых веществах» (Роспотребнадзор, 2021)', u:'https://www.consultant.ru/search/?q=%D0%9C%D0%A0%202.3.1.0253-21'},
   order330:   {t:'Приказ Минздрава РФ №330 от 05.08.2003 «О мерах по совершенствованию лечебного питания» (ред. 2020)', u:'https://www.consultant.ru/search/?q=%D0%BF%D1%80%D0%B8%D0%BA%D0%B0%D0%B7%20330%20%D0%BB%D0%B5%D1%87%D0%B5%D0%B1%D0%BD%D0%BE%D0%B5%20%D0%BF%D0%B8%D1%82%D0%B0%D0%BD%D0%B8%D0%B5'},
