@@ -143,7 +143,7 @@ function dishBlock(d, R) {
   if (R.noRaw && (d.c === 'raw' || (d.c === 'none' && d.ing.some(([id]) => (food[id].t || []).some(t => t === 'veg' || t === 'fruit'))))) return 'сырые овощи и фрукты не рекомендуются';
   for (const [id] of d.ing) {
     const f = food[id];
-    const t = (f.t || []).find(x => R.ex.has(x)); if (t) return f.n + ' - не рекомендуется при ваших состояниях';
+    const t = (f.t || []).find(x => R.ex.has(x)); if (t) return f.n + (t === 'high_potassium' || t === 'high_phosphorus' ? ` - много ${t === 'high_potassium' ? 'калия' : 'фосфора'}: в автоматическое меню не включаем, можно ли и сколько - решает врач по анализам` : ' - не рекомендуется при ваших состояниях');
     const a = (f.a || []).find(x => R.exA.has(x)); if (a) return f.n + ' - аллерген/непереносимость';
   }
   return '';
@@ -507,8 +507,8 @@ function foodVerdict(f, p, R) {
   if (ex.length) return ['no', 'Лучше исключить: ' + ex.map(x => (TAGL[x] || x) + (who(x) ? ' (при: ' + who(x) + ')' : x === 'lactose' ? ' (непереносимость лактозы)' : '')).join('; ') + '.'];
   const out = [];
   t.filter(x => R.lim[x] != null).forEach(x => out.push(`${TAGL[x] || x} - не чаще ${R.lim[x]} раз в неделю (при: ${who(x)})`));
-  if (kid && t.includes('high_potassium')) out.push('много калия - сколько можно, решает врач по анализу калия');
-  if (kid && t.includes('high_phosphorus')) out.push('много фосфора - сколько можно, решает врач по анализу фосфора');
+  if (kid && t.includes('high_potassium')) out.push('много калия - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу калия');
+  if (kid && t.includes('high_phosphorus')) out.push('много фосфора - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу фосфора');
   if (t.includes('vitK') && p.conds.includes('warfarin')) out.push('много витамина K - при варфарине ешьте примерно одинаковое количество каждую неделю, без резких изменений; МНО контролирует врач');
   if (t.includes('high_sodium') && cs.some(c => c.na)) out.push('много соли - редко и небольшой порцией');
   if (R.noRaw && t.some(x => x === 'veg' || x === 'fruit')) out.push('только после тепловой обработки: варёное, тушёное, запечённое');
