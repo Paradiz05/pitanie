@@ -138,13 +138,13 @@ function rules(p) {
   return {ex, exA, lim, pref: new Set(cs.flatMap(c => c.pref || [])), soft: cs.some(c => c.soft), noFry: cs.some(c => c.noFry), noRaw: cs.some(c => c.noRaw)};
 }
 function dishBlock(d, R) {
+  for (const [id] of d.ing) { const f = food[id]; if ((f.a || []).some(x => R.exA.has(x))) return f.n + ' - аллерген/непереносимость'; }
   if (R.soft && !d.soft) return 'нужна щадящая (мягкая) пища';
   if (R.noFry && /обжар|жарить|жарен/i.test(d.r)) return 'жареное не рекомендуется';
   if (R.noRaw && (d.c === 'raw' || (d.c === 'none' && d.ing.some(([id]) => (food[id].t || []).some(t => t === 'veg' || t === 'fruit'))))) return 'сырые овощи и фрукты не рекомендуются';
   for (const [id] of d.ing) {
     const f = food[id];
     const t = (f.t || []).find(x => R.ex.has(x)); if (t) return f.n + (t === 'high_potassium' || t === 'high_phosphorus' ? ` - много ${t === 'high_potassium' ? 'калия' : 'фосфора'}: в автоматическое меню не включаем, можно ли и сколько - решает врач по анализам` : ' - не рекомендуется при ваших состояниях');
-    const a = (f.a || []).find(x => R.exA.has(x)); if (a) return f.n + ' - аллерген/непереносимость';
   }
   return '';
 }
