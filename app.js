@@ -761,7 +761,7 @@ const views = {
     $$('input[name=per]').forEach(r => r.onchange = () => location.hash = '#/shop/' + r.value);
     $$('.shop input').forEach(i => i.onchange = () => { const g = store.get('got', {}); g[i.dataset.id] = i.checked; store.set('got', g); });
     $('#clr').onclick = () => { store.set('got', {}); views.shop(period); };
-    $('#share').onclick = () => { const g = store.get('got', {}); shareText(APP_NAME + ': покупки', `Список покупок на ${PER[period][0]} (${p.city})\n` + Object.entries(cats).map(([cat, items]) => { const l = items.filter(x => !g[x.f.id]); return l.length ? `\n${cat}:\n` + l.map(x => `- ${x.f.n} - ${x.qty}`).join('\n') : ''; }).join('') + `\n\nИтого около ${rub(sum)}`); };
+    $('#share').onclick = () => { const g = store.get('got', {}); shareText(APP_NAME + ': покупки', `Список покупок на ${PER[period][0]} (${p.city})\n` + Object.entries(cats).map(([cat, items]) => { const l = items.filter(x => !g[x.f.id]); return l.length ? `\n${cat}:\n` + l.map(x => `- ${x.f.n} - ${x.qty}`).join('\n') : ''; }).join('') + `\n\nИтого около ${rub(Object.values(cats).flat().filter(x => !g[x.f.id]).reduce((a, x) => a + x.cost, 0))}`); };
   },
 
   recipes() {
