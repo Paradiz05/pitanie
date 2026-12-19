@@ -22,6 +22,7 @@ window.SOURCES = {
   fda_grapefruit: {t:'FDA. Грейпфрутовый сок и лекарства', u:'https://www.fda.gov/consumers/consumer-updates/grapefruit-juice-and-some-drugs-dont-mix'},
   medline_cipro: {t:'MedlinePlus. Ципрофлоксацин', u:'https://medlineplus.gov/druginfo/meds/a688016.html'},
   medline_alendronate: {t:'MedlinePlus. Алендронат', u:'https://medlineplus.gov/druginfo/meds/a601011.html'},
+  medline_ibandronate: {t:'MedlinePlus. Ибандронат', u:'https://medlineplus.gov/druginfo/meds/a605035.html'},
   medline_linezolid: {t:'MedlinePlus. Линезолид: продукты с тирамином', u:'https://medlineplus.gov/druginfo/meds/a602004.html'},
   medline_levodopa: {t:'MedlinePlus. Карбидопа/леводопа', u:'https://medlineplus.gov/druginfo/meds/a601068.html'},
   niddk_hypo: {t:'NIDDK (NIH). Низкий сахар крови (гипогликемия): правило 15 г', u:'https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia'},
