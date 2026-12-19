@@ -518,8 +518,8 @@ function foodVerdict(f, p, R) {
   return ['ok', good.length ? 'Можно и полезно при: ' + good.join(', ') + '.' : 'Можно.'];
 }
 const shareText = (title, text) => {
-  if (navigator.share) return navigator.share({title, text}).catch(() => {});
-  return navigator.clipboard.writeText(text).then(() => alert('Скопировано. Вставьте в мессенджер или заметки.'), () => alert('Не удалось скопировать'));
+  const copy = () => navigator.clipboard.writeText(text).then(() => alert('Скопировано. Вставьте в мессенджер или заметки.'), () => alert('Не удалось скопировать'));
+  return navigator.share ? navigator.share({title, text}).catch(e => { if (!e || e.name !== 'AbortError') copy(); }) : copy();
 };
 function targetsCard(p) {
   const c = calc(p);
