@@ -24,7 +24,7 @@ const PER = {day: ['день', 1], week: ['неделю', 7], month: ['меся�
 const TYPE = {b: 'Завтрак', s: 'Перекус', soup: 'Суп', m: 'Основное блюдо'};
 const COOK = {boil: ['Варка', 25], steam: ['На пару', 20], bake: ['Запекание', 40], stew: ['Тушение', 45], none: ['Без варки', 10], raw: ['Без варки', 10]};
 
-const DEF_PROFILE = {sex: '', age: '', height: '', weight: '', act: 1.375, goal: 'auto', conds: [], allergies: [], city: 'Москва', budget: '', per: 'day', people: 1, story: '', want: '', style: '', cookTime: 30, batch: false, lunch: 'home'};
+const DEF_PROFILE = {sex: '', age: '', height: '', weight: '', act: 1.375, goal: 'auto', conds: [], allergies: [], city: 'Москва', budget: '', per: 'day', people: 1, meds: [], story: '', want: '', style: '', cookTime: 30, batch: false, lunch: 'home'};
 const profile = () => Object.assign({}, DEF_PROFILE, store.get('profile', {}));
 const saveProfile = p => store.set('profile', p);
 const filled = p => p.sex && +p.age && +p.height && +p.weight;
@@ -297,6 +297,8 @@ function profileText(p) {
   if (+p.budget) parts.push('Бюджет на питание: ' + p.budget + ' руб. в ' + PER[p.per][0] + ' на ' + (p.people || 1) + ' чел.');
   if (filled(p) && waterInfo(p)) parts.push('Вода: ' + waterInfo(p).t + ' ' + waterInfo(p).src.map(k => '[src:' + k + ']').join(' '));
   if (filled(p)) parts.push('Суточные нормы витаминов и минералов (NIH ODS) [src:ods]: ' + nutrList(p).map(x => x.n + ' ' + x.v).join('; '));
+  if (medsText(p)) parts.push('Принимает лекарства (учитывай сочетание с едой):\n' + medsText(p));
+  if (diaryText()) parts.push('Дневник самоконтроля за 14 дней: ' + diaryText());
   if (p.story) parts.push('Жалобы своими словами: ' + p.story);
   if (p.want) parts.push('Чего хочет: ' + p.want);
   if (STYLE[p.style]) parts.push(`Как удобно питаться: ${STYLE[p.style][1]}; на готовку в день: ${(TIMES.find(t => t[0] == p.cookTime) || TIMES[1])[1]}; обед: ${LUNCH[p.lunch] || LUNCH.home}${p.batch ? '; готов(а) готовить заранее на 2-3 дня' : ''}`);
@@ -509,6 +511,7 @@ function foodVerdict(f, p, R) {
   t.filter(x => R.lim[x] != null).forEach(x => out.push(`${TAGL[x] || x} - не чаще ${R.lim[x]} раз в неделю (при: ${who(x)})`));
   if (kid && t.includes('high_potassium')) out.push('много калия - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу калия');
   if (kid && t.includes('high_phosphorus')) out.push('много фосфора - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу фосфора');
+  (p.meds || []).map(id => MED[id]).filter(m => m && m.food && m.food.includes(f.id)).forEach(m => out.push(m.n.split(' (')[0] + ': ' + m.fm));
   if (t.includes('vitK') && p.conds.includes('warfarin')) out.push('много витамина K - при варфарине ешьте примерно одинаковое количество каждую неделю, без резких изменений; МНО контролирует врач');
   if (t.includes('high_sodium') && cs.some(c => c.na)) out.push('много соли - редко и небольшой порцией');
   if (R.noRaw && t.some(x => x === 'veg' || x === 'fruit')) out.push('только после тепловой обработки: варёное, тушёное, запечённое');
@@ -529,6 +532,119 @@ function targetsCard(p) {
     ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
     ${waterInfo(p) ? `<div class="s">💧 ${esc(waterInfo(p).t)} <span class="src">— ${waterInfo(p).src.map(srcLink).join('; ')}</span></div>` : ''}</div>`;
 }
+const MEDS = window.MEDS || [], MED = Object.fromEntries(MEDS.map(m => [m.id, m])), SCHOOL = window.SCHOOL || [];
+const isoDay = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDay(d); };
+const diaryAll = () => store.get('diary', {});
+const diaryGet = date => Object.assign({water: 0}, diaryAll()[date] || {});
+const diarySet = (date, e) => { const all = diaryAll(); all[date] = e; store.set('diary', all); };
+const isDiab = p => p.conds.some(c => ['t1dm', 't2dm'].includes(c));
+const fx1 = n => (Math.round(n * 10) / 10).toLocaleString('ru-RU');
+function bpFlag(s, d) {
+  if (!(s > 0 && d > 0)) return null;
+  if (s >= 180 || d >= 110) return ['crit', 'Очень высокое давление. Посидите спокойно 5 минут и перемерьте. Если снова 180/110 и выше или есть боль в груди, одышка, слабость в руке или ноге, нарушение речи или зрения - звоните 103.', 'esc_ht24'];
+  if (s >= 140 || d >= 90) return ['hi', 'Давление выше нормы (140/90 и выше). Если так держится несколько дней - покажите записи врачу.', 'esc_ht24'];
+  if (s < 90) return ['lo', 'Давление низкое. Если есть слабость, головокружение или обморок - обратитесь к врачу.', ''];
+  return ['ok', 'Давление в норме.', ''];
+}
+function gluFlag(v, when, p) {
+  if (!(v > 0)) return null;
+  if (v < 3.0) return ['crit', 'Очень низкий сахар! Сразу съешьте 15-20 г быстрых углеводов (4 таблетки глюкозы или полстакана сладкого сока), через 15 минут перемерьте. Если человек без сознания - ничего в рот, звоните 103.', 'niddk_hypo'];
+  if (v < 3.9) return ['lo', 'Низкий сахар. Съешьте 15-20 г быстрых углеводов (4 таблетки глюкозы или полстакана сладкого сока), через 15 минут перемерьте.', 'niddk_hypo'];
+  if (isDiab(p)) {
+    if (v > 13.9) return ['crit', 'Высокий сахар. Пейте воду. При диабете 1 типа проверьте кетоны. Сообщите врачу; при рвоте, сильной слабости, спутанности сознания - звоните 103.', 'ada26_6'];
+    if (when === 'fast' ? v > 7.2 : when === 'after' ? v > 10 : v > 10) return ['hi', 'Выше обычной цели при диабете (натощак 4,4-7,2, через 1-2 часа после еды меньше 10 ммоль/л). Если часто так - обсудите с врачом.', 'ada26_6'];
+    return ['ok', 'Сахар в пределах обычной цели.', 'ada26_6'];
+  }
+  if (when === 'fast' && v >= 6.1 || v >= 11.1) return ['hi', 'Сахар выше нормы. Покажите врачу: нужно проверить, нет ли диабета или преддиабета.', 'who_dm_dx'];
+  return ['ok', 'Сахар в норме.', 'who_dm_dx'];
+}
+const FLAG_CLS = {crit: 'warn', hi: 'tip', lo: 'tip', ok: 'okbox'};
+const flagHtml = f => f ? `<div class="${FLAG_CLS[f[0]]}">${esc(f[1])}${f[2] ? ` <span class="src">— ${srcLink(f[2])}</span>` : ''}</div>` : '';
+function diaryRange(days) {
+  const all = diaryAll(), end = isoDay(), out = [];
+  for (let i = days - 1; i >= 0; i--) { const d = addDays(end, -i); if (all[d]) out.push([d, all[d]]); }
+  return out;
+}
+function diaryStats(days) {
+  const r = diaryRange(days), pick = f => r.map(([d, e]) => [d, f(e)]).filter(x => x[1] > 0);
+  const kg = pick(e => +e.kg), sys = r.filter(([, e]) => +e.sys > 0 && +e.dia > 0).map(([d, e]) => [d, +e.sys, +e.dia]);
+  const gf = pick(e => e.gluT === 'fast' ? +e.glu : 0), ga = pick(e => e.gluT !== 'fast' ? +e.glu : 0);
+  const meals = r.flatMap(([, e]) => e.meals || []), ate = meals.filter(m => m.ok).length;
+  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+  return {r, kg, sys, gf, ga, meals: meals.length, ate, water: avg(r.map(([, e]) => +e.water || 0).filter(x => x > 0)),
+    sysAvg: avg(sys.map(x => x[1])), diaAvg: avg(sys.map(x => x[2])), avg};
+}
+function diaryText(days = 14) {
+  const s = diaryStats(days); if (!s.r.length) return '';
+  const out = [];
+  if (s.kg.length) out.push(`вес ${fx1(s.kg[0][1])} → ${fx1(s.kg[s.kg.length - 1][1])} кг (${s.kg.length} изм.)`);
+  if (s.sys.length) out.push(`давление в среднем ${r0(s.sysAvg)}/${r0(s.diaAvg)}, максимум ${Math.max(...s.sys.map(x => x[1]))}/${Math.max(...s.sys.map(x => x[2]))} (${s.sys.length} изм.)`);
+  if (s.gf.length) out.push(`сахар натощак ${fx1(Math.min(...s.gf.map(x => x[1])))}-${fx1(Math.max(...s.gf.map(x => x[1])))} ммоль/л`);
+  if (s.ga.length) out.push(`сахар после еды/другое ${fx1(Math.min(...s.ga.map(x => x[1])))}-${fx1(Math.max(...s.ga.map(x => x[1])))} ммоль/л`);
+  if (s.meals) out.push(`съедено по меню ${r0(s.ate / s.meals * 100)}% приёмов`);
+  if (s.water) out.push(`воды в среднем ${fx1(s.water * 0.25)} л в день`);
+  return out.join('; ');
+}
+function chart(dates, lines, unit) {
+  const vals = lines.flatMap(l => l.v).filter(v => v != null); if (vals.length < 2) return '';
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+  const W = 320, H = 110, n = dates.length, X = i => 30 + (n > 1 ? i / (n - 1) : 0.5) * (W - 40), Y = v => 10 + (1 - (v - lo) / (hi - lo)) * (H - 30);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="график">
+    <text x="0" y="14">${fx1(hi)}</text><text x="0" y="${H - 18}">${fx1(lo)}</text><text x="30" y="${H - 2}">${dateRu(dates[0]).slice(0, 5)}</text><text x="${W - 10}" y="${H - 2}" text-anchor="end">${dateRu(dates[n - 1]).slice(0, 5)}</text>
+    ${lines.map(l => { const pts = l.v.map((v, i) => v == null ? null : [X(i), Y(v)]).filter(Boolean); return `<polyline fill="none" stroke="${l.c}" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p => p.join(',')).join(' ')}"/>${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${l.c}"/>`).join('')}`; }).join('')}
+  </svg>${lines.length > 1 ? `<div class="small muted">${lines.map(l => `<span style="color:${l.c}">●</span> ${l.n}`).join(' &nbsp; ')}${unit ? ', ' + unit : ''}</div>` : `<div class="small muted">${unit}</div>`}`;
+}
+function medsText(p) {
+  const ms = (p.meds || []).map(id => MED[id]).filter(Boolean); if (!ms.length) return '';
+  return ms.map(m => m.n + ': ' + m.tips.map(t => `${t[0]} [src:${t[1]}]`).join(' ')).join('\n');
+}
+const REM_DEF = n => ({3: ['08:00', '13:00', '19:00'], 4: ['08:00', '12:30', '16:00', '19:00'], 5: ['08:00', '11:00', '13:30', '16:30', '19:30'], 6: ['07:30', '10:30', '13:00', '16:00', '19:00', '21:00']})[Math.max(3, Math.min(6, n || 4))];
+function remGet() {
+  const p = profile(), n = filled(p) ? calc(p).meals : 4;
+  return Object.assign({meals: REM_DEF(n).map(t => ({t, on: true})), mealsOn: true, water: {on: true, from: '09:00', to: '21:00', every: 2}, meds: [], lab: {d: '', n: ''}}, store.get('rem', {}));
+}
+const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const toMin = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0); };
+function remList(R = remGet()) {
+  const out = [];
+  if (R.mealsOn) R.meals.filter(m => m.on && m.t).forEach((m, i) => out.push({t: m.t, title: '🍽 Время поесть', body: 'Откройте «Меню на сегодня» и отметьте в дневнике, что съели.'}));
+  if (R.water.on) { const st = Math.max(60, (+R.water.every || 2) * 60); for (let m = toMin(R.water.from); m <= toMin(R.water.to); m += st) out.push({t: hm(m), title: '💧 Выпейте воды', body: 'Стакан воды - и отметьте его в дневнике.'}); }
+  R.meds.filter(m => m.n && m.t).forEach(m => out.push({t: m.t, title: '💊 ' + m.n, body: 'Время принять лекарство. Как сочетать его с едой - в разделе «Лекарства и еда».'}));
+  return out.sort((a, b) => toMin(a.t) - toMin(b.t));
+}
+function toast(title, body) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<b>${esc(title)}</b><div>${esc(body)}</div>`;
+  t.onclick = () => t.remove(); document.body.appendChild(t); setTimeout(() => t.remove(), 12000);
+}
+function remTick() {
+  const R = remGet(); if (!R.on) return;
+  const now = new Date(), t = hm(now.getHours() * 60 + now.getMinutes()), day = isoDay(now), fired = store.get('remFired', {});
+  if (fired.d !== day) { fired.d = day; fired.k = []; }
+  const due = remList(R).filter(x => x.t === t);
+  if (R.lab.d === day && t === '09:00') due.push({t, title: '🧪 Сдать анализы', body: R.lab.n || 'Сегодня день сдачи анализов.'});
+  due.forEach(x => {
+    const k = t + x.title; if (fired.k.includes(k)) return; fired.k.push(k);
+    if (window.Notification && Notification.permission === 'granted' && navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification(x.title, {body: x.body, icon: 'icons/icon-192.png', tag: k}));
+    else if (window.Notification && Notification.permission === 'granted') new Notification(x.title, {body: x.body, icon: 'icons/icon-192.png'});
+    else toast(x.title, x.body);
+  });
+  store.set('remFired', fired);
+}
+function icsText(R = remGet()) {
+  const e = s => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const today = isoDay().replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ev = (uid, dt, title, body, extra = '') => ['BEGIN:VEVENT', 'UID:' + uid + '@edalechit', 'DTSTAMP:' + stamp, 'DTSTART:' + dt, 'DURATION:PT10M', extra, 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(body), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].filter(Boolean).join('\r\n');
+  const out = remList(R).map((x, i) => ev(`r${i}-${x.t.replace(':', '')}-${today}`, today + 'T' + x.t.replace(':', '') + '00', x.title, x.body, 'RRULE:FREQ=DAILY'));
+  if (R.lab.d) out.push(ev('lab-' + R.lab.d, R.lab.d.replace(/-/g, '') + 'T090000', '🧪 Сдать анализы', R.lab.n || 'День сдачи анализов. Обычно натощак, утром.'));
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//EdaLechit//RU', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:ЕдаЛечит', ...out, 'END:VCALENDAR'].join('\r\n');
+}
+function saveIcs() {
+  const text = icsText(), name = 'edalechit-napominaniya.ics', blob = new Blob([text], {type: 'text/calendar'});
+  const dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  try { const f = new File([blob], name, {type: 'text/calendar'}); if (navigator.canShare && navigator.canShare({files: [f]})) return navigator.share({files: [f], title: 'Напоминания ЕдаЛечит'}).catch(err => { if (!err || err.name !== 'AbortError') dl(); }); } catch (err) { }
+  dl();
+}
 const DISCLAIMER = '<p class="muted small">Приложение основано на клинических рекомендациях и не заменяет консультацию врача. При беременности, у детей, при тяжёлых болезнях почек, печени и онкологии питание подбирается индивидуально с врачом.</p>';
 
 const views = {
@@ -546,7 +662,7 @@ const views = {
     } catch (e) { today = ''; }
     const cs = p.conds.map(id => cond[id]).filter(c => c && c.tips && c.tips.length), tips = (cs.length ? cs : [cond.healthy]).flatMap(c => c.tips);
     const tip = tips[Math.floor(Date.now() / 864e5) % tips.length];
-    const tiles = [['#/menu', '📅', 'Меню', 'g1'], ['#/recipes', '👩‍🍳', 'Рецепты', 'g2'], ['#/shop', '🛒', 'Покупки', 'g3'], ['#/ai', '💬', 'ИИ-помощник', 'g4'], ['#/labs', '🧪', 'Анализы', 'g5'], ['#/check', '✅', 'Можно или нельзя', 'g6']];
+    const tiles = [['#/menu', '📅', 'Меню', 'g1'], ['#/recipes', '👩‍🍳', 'Рецепты', 'g2'], ['#/shop', '🛒', 'Покупки', 'g3'], ['#/ai', '💬', 'ИИ-помощник', 'g4'], ['#/labs', '🧪', 'Анализы', 'g5'], ['#/check', '✅', 'Можно или нельзя', 'g6'], ['#/diary', '📔', 'Дневник', 'g7'], ['#/school', '🎓', 'Школа питания', 'g8'], ['#/meds', '💊', 'Лекарства и еда', 'g9']];
     app.innerHTML = `<section class="hx"><div class="hx-orb o1"></div><div class="hx-orb o2"></div>
       <div class="hx-top"><img src="icons/logo.svg" alt="" class="hx-logo"><span class="hx-tag">ИИ + клинические рекомендации</span></div>
       ${ok ? `<h1 class="hx-title">Ваш план <span class="grad">здоровья</span></h1>
@@ -559,16 +675,20 @@ const views = {
       </section>
       <div class="path">${path.map(([e, t, s2, done, h], i) => `<a class="pstep ${done ? 'done' : ''}" href="${h}"><span class="pn">${done ? '✓' : i + 1}</span><span class="pe">${e}</span><b>${t}</b><small>${s2}</small></a>`).join('')}</div>
       ${today}
+      ${ok ? (() => { const de = diaryGet(isoDay()), gl = w && w.d ? Math.round(w.d / 0.25) : 0, ms = de.meals || []; return `<section class="glass dwid"><div class="sec-h"><b>📔 Дневник сегодня</b><a class="small" href="#/diary">открыть ›</a></div><div class="dw"><div>💧 <b id="hwn">${de.water || 0}</b>${gl ? ' из ' + gl : ''} стаканов</div><button class="btn sm" id="hwp">+ стакан</button></div>${ms.length ? `<div class="small muted">🍽 Съедено по меню: ${ms.filter(m => m.ok).length} из ${ms.length}</div>` : ''}</section>`; })() : ''}
       <div class="tiles">${tiles.map(([h, e, t, g]) => `<a class="tile" href="${h}"><span class="ti ${g}">${e}</span>${t}</a>`).join('')}</div>
       ${tip ? `<section class="glass tipday"><div class="sec-h"><b>💡 Совет дня</b></div><p>${esc(tip[0])}</p><div class="src">${srcLink(tip[1])}</div></section>` : ''}
       ${ok ? `<details class="glass norms"><summary>📊 Мои нормы: калории, БЖУ, ИМТ, вода</summary>${targetsCard(p)}</details>` : ''}
       <div class="links">
         <a href="#/style"><span>🍽</span><div><b>Стратегия питания</b><small>${STYLE[p.style] ? esc(STYLE[p.style][1]) : 'готовить самому или покупать готовое'}</small></div></a>
         ${ok ? '<a href="#/talk"><span>🎤</span><div><b>Рассказать о себе заново</b><small>если что-то изменилось</small></div></a>' : ''}
+        <a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a>
+        <a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a>
         <a href="#/help"><span>📖</span><div><b>Инструкция</b><small>пошагово и простыми словами</small></div></a>
         <a href="#/sources"><span>📚</span><div><b>Доказательная база</b><small>${Object.keys(SRC).length} источников: клинические рекомендации, ВОЗ, Cochrane</small></div></a>
       </div>
       ${DISCLAIMER}`;
+    if ($('#hwp')) $('#hwp').onclick = () => { const d = isoDay(), x = diaryGet(d); x.water = (x.water || 0) + 1; diarySet(d, x); $('#hwn').textContent = x.water; };
   },
 
 
@@ -882,6 +1002,11 @@ const views = {
       ${step(7, 'Готовьте по пошаговым рецептам', ['Вкладка <b>🥣 Рецепты</b>. Есть поиск и фильтр «подходит мне».', 'Кнопками − и + выберите число порций - граммы пересчитаются.', 'Отмечайте шаги галочкой «Сделано», чтобы не сбиться.'], ['#/recipes', '🥣 Рецепты'])}
       ${step(8, 'Спрашивайте ИИ-помощника', ['Вкладка <b>💬 ИИ</b>. Пишите или нажмите 🎤 и спросите голосом. Например: «Можно ли мне виноград при диабете?»', 'ИИ знает вашу анкету и отвечает по клиническим рекомендациям, обзорам Cochrane и исследованиям PubMed.', 'Перед ответом ИИ сам проверяет свой черновик: ищет ошибки и сверяет с источниками. Что он исправил - видно по кнопке «🔍 Проверка ответа».', 'Номера [1], [2] в ответе - это ссылки на доказательства. Нажмите <b>«📚 Показать источники»</b> под ответом, чтобы увидеть, откуда взята информация.', 'Ответ ИИ - подсказка, а не назначение. Лекарства меняет только врач.'], ['#/ai', '💬 Спросить ИИ'])}
       ${step(9, 'Добавляйте анализы', ['Вкладка <b>🧪 Анализы</b> → <b>«Добавить анализы»</b>.', 'Сфотографируйте бланк, вставьте текст или введите показатели вручную. Обязательно сверьте цифры с бланком.', 'Если на бланке есть норма (референсный интервал) - впишите её: у каждой лаборатории нормы немного свои.', 'Приложение покажет: ✅ норма, ⬆️ выше, ⬇️ ниже, и что изменилось с прошлого раза.', 'Нажмите <b>«Разобрать с ИИ»</b> - он простыми словами объяснит, что это значит и что делать, и сам проверит свой ответ по источникам.', 'Опасные значения подсвечиваются красным - тогда сразу звоните врачу.'], ['#/labs', '🧪 Открыть анализы'])}
+      ${step(10, 'Ведите дневник', ['Вкладка <b>📔 Дневник</b> внизу.', 'Отмечайте, что съели по меню, и нажимайте <b>+</b> за каждый стакан воды.', 'Записывайте вес, давление, пульс и сахар. Опасные значения приложение сразу подсветит и подскажет, что делать.', 'Через несколько дней появятся графики. ИИ-помощник видит сводку дневника и советует точнее.'], ['#/diary', '📔 Открыть дневник'])}
+      ${step(11, 'Включите напоминания', ['Откройте <b>⏰ Напоминания</b> на главной.', 'Выберите время еды, воды, лекарств и дату анализов, нажмите «Сохранить».', 'Нажмите <b>«📅 Добавить в календарь телефона»</b> - напоминания придут, даже если приложение закрыто.'], ['#/remind', '⏰ Напоминания'])}
+      ${step(12, 'Отметьте лекарства', ['Откройте <b>💊 Лекарства и еда</b> на главной.', 'Отметьте, что принимаете. Появятся советы: как пить таблетку и с какой едой её не сочетать.', 'Это учтут ИИ-помощник и проверка «Можно или нельзя?».'], ['#/meds', '💊 Лекарства и еда'])}
+      ${step(13, 'Покажите отчёт врачу', ['Откройте <b>🩺 Отчёт для врача</b> на главной или в дневнике.', 'Там анкета, лекарства, анализы и дневник за 30 дней на одной странице.', 'Нажмите «Печать / PDF» или «Отправить текстом».'], ['#/report', '🩺 Отчёт для врача'])}
+      ${step(14, 'Пройдите Школу питания', ['Откройте <b>🎓 Школа питания</b> на главной.', 'Короткие уроки по вашим болезням: диабет, давление, почки, основы питания.', 'В конце - мини-тест из 3-4 вопросов.'], ['#/school', '🎓 Школа питания'])}
       <h2>Как получить максимум пользы</h2>
       <ul class="plain">
         <li>✅ Взвешивайтесь раз в 1-2 недели и обновляйте вес в анкете - норма пересчитается.</li>
@@ -927,6 +1052,177 @@ const views = {
     $('#cq').oninput = draw;
     $$('input[name=cf]').forEach(r => r.onchange = () => { fl = r.value; draw(); });
     draw();
+  },
+
+  diary(date) {
+    setTab('diary');
+    const p = profile(), today = isoDay(); date = /^\d{4}-\d{2}-\d{2}$/.test(date || '') && date <= today ? date : today;
+    const e = diaryGet(date), w = filled(p) ? waterInfo(p) : null, goal = w && w.d ? Math.round(w.d / 0.25) : 0;
+    if (!e.meals && date === today && filled(p)) { try { const d = buildPlan(p, 1, store.get('seed', 1)).days[0]; e.meals = d.map(x => ({s: x.slot, n: x.d.n, id: x.d.id, ok: false})); diarySet(date, e); } catch (err) { } }
+    const st = diaryStats(30), dts = st.r.map(x => x[0]), val = f => st.r.map(([, x]) => +f(x) > 0 ? +f(x) : null);
+    const charts = [
+      st.kg.length > 1 ? `<div class="card"><div class="t">⚖️ Вес</div>${chart(dts, [{v: val(x => x.kg), c: '#0f9f68', n: 'вес'}], 'кг')}</div>` : '',
+      st.sys.length > 1 ? `<div class="card"><div class="t">🩺 Давление</div>${chart(dts, [{v: val(x => x.dia > 0 ? x.sys : 0), c: '#e0533d', n: 'верхнее'}, {v: val(x => x.sys > 0 ? x.dia : 0), c: '#3a7bd5', n: 'нижнее'}], 'мм рт. ст.')}</div>` : '',
+      (st.gf.length + st.ga.length) > 1 ? `<div class="card"><div class="t">🩸 Сахар</div>${chart(dts, [{v: val(x => x.glu), c: '#8b5cf6', n: 'сахар'}], 'ммоль/л')}</div>` : ''].join('');
+    const adh = st.meals ? r0(st.ate / st.meals * 100) : null;
+    app.innerHTML = `<h1>📔 Дневник</h1>
+      <div class="daynav"><a class="btn gray sm" href="#/diary/${addDays(date, -1)}">‹</a><b>${date === today ? 'Сегодня' : dateRu(date)}</b>${date < today ? `<a class="btn gray sm" href="#/diary/${addDays(date, 1)}">›</a>` : '<span></span>'}</div>
+      <section class="glass"><div class="sec-h"><b>🍽 Что съели по меню</b>${e.meals ? `<span class="muted small">${e.meals.filter(m => m.ok).length} из ${e.meals.length}</span>` : ''}</div>
+        ${e.meals ? e.meals.map((m, i) => `<label class="opt"><input type="checkbox" data-meal="${i}" ${m.ok ? 'checked' : ''}><span><b>${esc(m.s)}</b> · ${esc(m.n)}</span></label>`).join('') : `<p class="muted small">${filled(p) ? 'Меню на этот день не записано.' : 'Заполните <a href="#/profile">анкету</a> - появится меню, и здесь можно будет отмечать съеденное.'}</p>`}
+        <input type="text" id="dfood" placeholder="Съели что-то другое? Запишите" value="${esc(e.food || '')}"></section>
+      <section class="glass"><div class="sec-h"><b>💧 Вода</b><span class="muted small">стакан = 250 мл</span></div>
+        <div class="water"><button class="btn gray" id="wminus" aria-label="Минус стакан">−</button><div class="wv"><b id="wn">${e.water || 0}</b>${goal ? ` из ${goal}` : ''} стаканов<div class="wbar"><div style="width:${goal ? Math.min(100, (e.water || 0) / goal * 100) : 0}%"></div></div></div><button class="btn" id="wplus" aria-label="Плюс стакан">+</button></div>
+        <p class="small muted">${w ? (w.d ? 'Цель на день - из вашей нормы воды.' : esc(w.t)) : 'Норма воды появится после анкеты.'}</p></section>
+      <section class="glass"><div class="sec-h"><b>📏 Измерения</b></div>
+        <div class="grid3"><label>Вес, кг<input type="text" inputmode="decimal" id="dkg" value="${esc(e.kg || '')}" placeholder="${esc(p.weight || '')}"></label>
+          <label>Давление верх.<input type="number" inputmode="numeric" id="dsys" value="${esc(e.sys || '')}" placeholder="120"></label>
+          <label>Давление нижн.<input type="number" inputmode="numeric" id="ddia" value="${esc(e.dia || '')}" placeholder="80"></label></div>
+        <div class="grid3"><label>Пульс<input type="number" inputmode="numeric" id="dpul" value="${esc(e.pul || '')}" placeholder="70"></label>
+          <label>Сахар, ммоль/л<input type="text" inputmode="decimal" id="dglu" value="${esc(e.glu || '')}" placeholder="5,5"></label>
+          <label>Когда сахар<select id="dgluT">${[['fast', 'натощак'], ['after', 'после еды'], ['other', 'в другое время']].map(([k, v]) => `<option value="${k}" ${e.gluT === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+        <textarea id="dnote" placeholder="Самочувствие, симптомы, что было необычного">${esc(e.note || '')}</textarea>
+        <button class="btn block" id="dsave">Сохранить</button><div id="dmsg">${flagHtml(bpFlag(+e.sys, +e.dia))}${flagHtml(gluFlag(+e.glu, e.gluT, p))}</div></section>
+      ${st.r.length ? `<h2>📈 За 30 дней</h2>${adh != null ? `<div class="card"><div class="t">По меню съедено ${adh}% приёмов</div><div class="s">${adh >= 80 ? 'Отлично, так держать! 👍' : adh >= 50 ? 'Хорошо. Попробуйте заменить 👎 блюда, которые не нравятся.' : 'Меню не подходит? Нажмите 👎 у блюд, которые не нравятся, или выберите другую стратегию питания.'}</div></div>` : ''}${charts || '<p class="muted small">Графики появятся, когда будет хотя бы 2 измерения.</p>'}` : ''}
+      <div class="links"><a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a><a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a></div>
+      <p class="muted small">Данные дневника хранятся только на вашем телефоне. ИИ-помощник видит краткую сводку за 14 дней, чтобы давать точнее советы.</p>`;
+    const save = (rerender) => {
+      const x = diaryGet(date);
+      x.food = $('#dfood').value.trim(); x.note = $('#dnote').value.trim(); x.gluT = $('#dgluT').value;
+      [['kg', 'dkg'], ['sys', 'dsys'], ['dia', 'ddia'], ['pul', 'dpul'], ['glu', 'dglu']].forEach(([k, id]) => { const v = num($('#' + id).value); if (v != null && v > 0) x[k] = v; else delete x[k]; });
+      diarySet(date, x); if (rerender) views.diary(date);
+      return x;
+    };
+    $$('[data-meal]').forEach(c => c.onchange = () => { const x = diaryGet(date); x.meals[+c.dataset.meal].ok = c.checked; diarySet(date, x); views.diary(date); });
+    const water = d => { const x = diaryGet(date); x.water = Math.max(0, (x.water || 0) + d); diarySet(date, x); $('#wn').textContent = x.water; if (goal) $('.wbar div').style.width = Math.min(100, x.water / goal * 100) + '%'; };
+    $('#wplus').onclick = () => water(1); $('#wminus').onclick = () => water(-1);
+    $('#dsave').onclick = () => {
+      const x = save(false), b = bpFlag(+x.sys, +x.dia), g = gluFlag(+x.glu, x.gluT, p);
+      const kgMsg = x.kg && date === today && filled(p) && Math.abs(x.kg - +p.weight) >= 0.5 ? `<div class="tip">В анкете вес ${esc(p.weight)} кг. <button class="btn sm" id="dkgup">Обновить вес в анкете</button> - норма калорий пересчитается.</div>` : '';
+      $('#dmsg').innerHTML = '<div class="okbox">Сохранено ✔</div>' + flagHtml(b) + flagHtml(g) + kgMsg;
+      if ($('#dkgup')) $('#dkgup').onclick = () => { saveProfile(Object.assign(profile(), {weight: x.kg})); $('#dmsg').innerHTML = '<div class="okbox">Вес в анкете обновлён ✔</div>'; };
+    };
+  },
+
+  remind() {
+    setTab('');
+    const R = remGet(), perm = window.Notification ? Notification.permission : 'none';
+    const p = profile(), myMeds = (p.meds || []).map(id => MED[id]).filter(Boolean);
+    app.innerHTML = `<h1>⏰ Напоминания</h1>
+      <p class="muted">Напомним поесть, выпить воды, принять лекарства и сдать анализы.</p>
+      <div class="hint"><b>Как это работает:</b><ol><li><b>📅 В календарь телефона</b> - самый надёжный способ: напоминания придут, даже если приложение закрыто.</li><li><b>🔔 В приложении</b> - уведомление придёт, пока приложение открыто или свёрнуто.</li></ol></div>
+      <section class="glass"><label class="opt"><input type="checkbox" id="rmeals" ${R.mealsOn ? 'checked' : ''}><span><b>🍽 Приёмы пищи</b></span></label>
+        <div class="tgrid">${R.meals.map((m, i) => `<label class="tchip"><input type="checkbox" data-mon="${i}" ${m.on ? 'checked' : ''}><input type="time" data-mt="${i}" value="${esc(m.t)}"></label>`).join('')}</div></section>
+      <section class="glass"><label class="opt"><input type="checkbox" id="rwater" ${R.water.on ? 'checked' : ''}><span><b>💧 Вода</b></span></label>
+        <div class="grid3"><label>С<input type="time" id="rwf" value="${esc(R.water.from)}"></label><label>До<input type="time" id="rwt" value="${esc(R.water.to)}"></label><label>Каждые<select id="rwe">${[1, 1.5, 2, 3].map(h => `<option value="${h}" ${+R.water.every === h ? 'selected' : ''}>${String(h).replace('.', ',')} ч</option>`).join('')}</select></label></div>
+        ${filled(p) && waterInfo(p) && !waterInfo(p).d ? `<p class="small muted">${esc(waterInfo(p).t)}</p>` : ''}</section>
+      <section class="glass"><b>💊 Лекарства</b>
+        <div id="rmeds">${R.meds.map((m, i) => `<div class="row mrow"><input type="text" data-mn="${i}" value="${esc(m.n)}" placeholder="Название"><input type="time" data-mtm="${i}" value="${esc(m.t)}"><button class="btn gray sm" data-mdel="${i}" aria-label="Удалить">✕</button></div>`).join('')}</div>
+        <div class="row">${myMeds.filter(m => !R.meds.some(x => x.n === m.n.split(' (')[0])).map(m => `<button class="btn gray sm" data-madd="${esc(m.n.split(' (')[0])}">+ ${esc(m.n.split(' (')[0])}</button>`).join('')}<button class="btn gray sm" data-madd="">+ Добавить лекарство</button></div>
+        <p class="small muted">Время приёма назначает врач. Как сочетать лекарство с едой - в разделе <a href="#/meds">💊 Лекарства и еда</a>.</p></section>
+      <section class="glass"><b>🧪 Сдать анализы</b><div class="grid3"><label>Дата<input type="date" id="rld" value="${esc(R.lab.d)}"></label><label style="grid-column:span 2">Какие<input type="text" id="rln" value="${esc(R.lab.n)}" placeholder="Например: сахар, холестерин"></label></div></section>
+      <button class="btn block" id="rsave">💾 Сохранить</button>
+      <div class="row" style="margin-top:10px"><button class="btn block" id="rics">📅 Добавить в календарь телефона</button></div>
+      <div class="row"><button class="btn gray block" id="rnot">${R.on && perm === 'granted' ? '🔔 Уведомления включены' : '🔔 Включить уведомления в приложении'}</button></div>
+      <div id="rmsg"></div>
+      <details><summary>Как добавить в календарь</summary><ol><li>Нажмите «📅 Добавить в календарь телефона».</li><li><b>iPhone:</b> выберите «Календарь» и нажмите «Добавить все».</li><li><b>Android:</b> выберите «Календарь» (или откройте скачанный файл .ics из уведомления или папки «Загрузки»).</li><li>Изменили время - добавьте заново, а старые события удалите в календаре.</li></ol></details>
+      <p class="muted small">Сегодня напомним: ${remList().map(x => x.t + ' ' + x.title.replace(/^\S+ /, '')).join(', ') || 'ничего не выбрано'}.</p>`;
+    const read = () => {
+      const x = remGet();
+      x.mealsOn = $('#rmeals').checked; x.meals = x.meals.map((m, i) => ({t: $(`[data-mt="${i}"]`).value || m.t, on: $(`[data-mon="${i}"]`).checked}));
+      x.water = {on: $('#rwater').checked, from: $('#rwf').value || '09:00', to: $('#rwt').value || '21:00', every: +$('#rwe').value};
+      x.meds = x.meds.map((m, i) => ({n: $(`[data-mn="${i}"]`).value.trim(), t: $(`[data-mtm="${i}"]`).value})).filter(m => m.n || m.t);
+      x.lab = {d: $('#rld').value, n: $('#rln').value.trim()};
+      store.set('rem', x); return x;
+    };
+    $$('[data-madd]').forEach(b => b.onclick = () => { const x = read(); x.meds.push({n: b.dataset.madd, t: '08:00'}); store.set('rem', x); views.remind(); });
+    $$('[data-mdel]').forEach(b => b.onclick = () => { const x = read(); x.meds.splice(+b.dataset.mdel, 1); store.set('rem', x); views.remind(); });
+    $('#rsave').onclick = () => { read(); views.remind(); $('#rmsg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
+    $('#rics').onclick = () => { read(); saveIcs(); };
+    $('#rnot').onclick = async () => {
+      const x = read();
+      if (!window.Notification) { x.on = true; store.set('rem', x); $('#rmsg').innerHTML = '<div class="tip">Этот браузер не умеет показывать уведомления. Напоминания будут появляться внутри приложения, пока оно открыто. Надёжнее - добавить в календарь.</div>'; return; }
+      const r = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      x.on = true; store.set('rem', x);
+      $('#rmsg').innerHTML = r === 'granted' ? '<div class="okbox">Уведомления включены ✔ Они приходят, пока приложение открыто или свёрнуто.</div>' : '<div class="tip">Уведомления запрещены в браузере - напоминания будут появляться внутри приложения. Разрешить можно в настройках браузера для этого сайта.</div>';
+      $('#rnot').textContent = '🔔 Уведомления включены';
+    };
+  },
+
+  meds() {
+    setTab('');
+    const p = profile(), sel = new Set(p.meds || []);
+    const groups = [...new Set(MEDS.map(m => m.g))];
+    const card = m => `<div class="card"><div class="t">💊 ${esc(m.n)}</div><ul class="plain">${m.tips.map(t => `<li>${esc(t[0])} <span class="src">— ${srcLink(t[1])}</span></li>`).join('')}</ul></div>`;
+    app.innerHTML = `<h1>💊 Лекарства и еда</h1>
+      <p class="muted">Некоторые лекарства плохо сочетаются с едой или напитками. Отметьте, что вы принимаете, - приложение подскажет, что важно в питании. Это учтут ИИ-помощник и «Можно или нельзя?».</p>
+      <div class="warn">Не меняйте лекарства, дозы и время приёма сами - только с врачом.</div>
+      ${sel.size ? `<h2>Мои лекарства</h2>${MEDS.filter(m => sel.has(m.id)).map(card).join('')}<a class="btn gray block" href="#/remind">⏰ Напоминать о приёме</a>` : ''}
+      <h2>Что вы принимаете?</h2>
+      ${groups.map(g => `<h3>${esc(g)}</h3>${MEDS.filter(m => m.g === g).map(m => `<label class="opt"><input type="checkbox" data-med="${m.id}" ${sel.has(m.id) ? 'checked' : ''}><span>${esc(m.n)}</span></label>`).join('')}`).join('')}
+      <div class="tip">Вашего лекарства нет в списке? Спросите <a href="#/ai">ИИ-помощника</a>: «Как сочетать [название] с едой?» - и обязательно прочитайте инструкцию к лекарству.</div>${DISCLAIMER}`;
+    $$('[data-med]').forEach(c => c.onchange = () => {
+      const q = profile(), s = new Set(q.meds || []), m = MED[c.dataset.med], cs = new Set(q.conds);
+      c.checked ? s.add(m.id) : s.delete(m.id);
+      if (m.cond) c.checked ? cs.add(m.cond) : cs.delete(m.cond);
+      q.meds = [...s]; q.conds = [...cs]; saveProfile(q); views.meds();
+    });
+  },
+
+  report() {
+    setTab('');
+    const p = profile(), ok = filled(p), c = ok ? calc(p) : null, st = diaryStats(30), rec = labRecs()[0];
+    const al = p.allergies.map(id => (window.ALLERGENS.find(a => a[0] === id) || [])[1]).filter(Boolean);
+    const row = (k, v) => v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '';
+    let menu = '';
+    if (ok) try { menu = buildPlan(p, 1, store.get('seed', 1)).days[0].map(x => `<li>${esc(x.slot)}: ${esc(x.d.n)}</li>`).join(''); } catch (err) { }
+    const last = st.r.filter(([, e]) => e.kg || e.sys || e.glu).slice(-14);
+    app.innerHTML = `<div class="noprint"><h1>🩺 Отчёт для врача</h1><p class="muted">Покажите врачу на приёме или распечатайте. Имени в приложении нет - впишите его от руки.</p>
+      <div class="row"><button class="btn" id="rpr">🖨 Печать / PDF</button><button class="btn gray" id="rsh">📤 Отправить текстом</button></div></div>
+      <div class="report" id="rep">
+      <h2>Сводка по питанию и самоконтролю</h2><p class="small">Составлено ${dateRu(isoDay())} в приложении «${APP_NAME}». ФИО: ____________________________</p>
+      <h3>Пациент</h3><table>${row('Пол, возраст', ok ? `${p.sex === 'm' ? 'мужской' : 'женский'}, ${esc(p.age)} лет` : '')}${row('Рост, вес', ok ? `${esc(p.height)} см, ${esc(p.weight)} кг` : '')}${row('ИМТ', ok ? esc(bmiText(p)) : '')}
+        ${row('Болезни и состояния', esc(p.conds.map(id => cond[id] && cond[id].n).filter(Boolean).join('; ')) || 'не указаны')}${row('Аллергии, непереносимость', esc(al.join('; ')) || 'нет')}
+        ${row('Лекарства', esc((p.meds || []).map(id => MED[id] && MED[id].n).filter(Boolean).join('; ')) || 'не указаны')}${row('Особенности', 'питание халяль')}</table>
+      ${ok ? `<h3>Расчёт питания</h3><table>${row('Калории', c.kcal + ' ккал/сут')}${row('Белки / жиры / углеводы', `${r0(c.prot)} / ${r0(c.fat)} / ${r0(c.carb)} г (белок ${c.protK.toFixed(1)} г/кг)`)}${row('Соль, клетчатка', `до ${c.salt.toFixed(1)} г, от ${c.fiber} г`)}${row('Цель по весу', {lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal])}${row('Вода', waterInfo(p) ? esc(waterInfo(p).t) : '')}</table>` : ''}
+      <h3>Дневник за 30 дней</h3>${st.r.length ? `<p>${esc(diaryText(30))}.</p>
+        ${last.length ? `<table><tr><th>Дата</th><th>Вес</th><th>АД</th><th>Пульс</th><th>Сахар</th></tr>${last.map(([d, e]) => `<tr><td>${dateRu(d)}</td><td>${e.kg ? fx1(e.kg) : ''}</td><td>${e.sys && e.dia ? e.sys + '/' + e.dia : ''}</td><td>${e.pul || ''}</td><td>${e.glu ? fx1(e.glu) + (e.gluT === 'fast' ? ' натощак' : e.gluT === 'after' ? ' после еды' : '') : ''}</td></tr>`).join('')}</table>` : ''}
+        ${st.r.filter(([, e]) => e.note).slice(-5).map(([d, e]) => `<p class="small"><b>${dateRu(d)}:</b> ${esc(e.note)}</p>`).join('')}` : '<p class="muted">Записей нет.</p>'}
+      <h3>Последние анализы</h3>${rec ? `<p class="small">${dateRu(rec.date)}${rec.lab ? ', ' + esc(rec.lab) : ''}</p><table><tr><th>Показатель</th><th>Значение</th><th>Норма</th><th>Было</th></tr>${rec.items.map(it => { const e = labEval(it, p), pr = labPrev(rec, it); return `<tr><td>${esc(labName(it))}</td><td>${ST[e.st][0]} ${esc(it.v)} ${esc(it.u || '')}${e.crit ? ' ⚠️' : ''}</td><td class="small">${esc(e.range.replace(/^[^:]+: /, ''))}</td><td class="small">${pr ? esc(pr.it.v) + ' (' + dateRu(pr.r.date) + ')' : ''}</td></tr>`; }).join('')}</table>` : '<p class="muted">Анализов нет.</p>'}
+      ${menu ? `<h3>Пример меню на день</h3><ul class="plain">${menu}</ul>` : ''}
+      <h3>Вопросы к врачу</h3><textarea id="rq" class="noprint" placeholder="Что хотите спросить у врача">${esc(store.get('repq', ''))}</textarea><div class="printonly" id="rqp">${esc(store.get('repq', '')).replace(/\n/g, '<br>') || '<br><br><br>'}</div>
+      <p class="small muted">Расчёты по клиническим рекомендациям (ВОЗ, ESPEN, ADA, ESC, KDIGO и др.). Самоконтроль пациента, не медицинский документ.</p></div>`;
+    $('#rq').oninput = () => { store.set('repq', $('#rq').value); $('#rqp').innerHTML = esc($('#rq').value).replace(/\n/g, '<br>'); };
+    $('#rpr').onclick = () => window.print();
+    $('#rsh').onclick = () => shareText('Отчёт для врача', $('#rep').innerText.replace(/\n{3,}/g, '\n\n'));
+  },
+
+  school(id) {
+    setTab('');
+    const p = profile(), prog = store.get('school', {}), L = SCHOOL.find(x => x.id === id);
+    if (!L) {
+      const mine = SCHOOL.filter(x => x.c.some(c => p.conds.includes(c))), rest = SCHOOL.filter(x => !mine.includes(x));
+      const item = x => `<a class="card lesson" href="#/school/${x.id}"><span class="le">${x.e}</span><div><div class="t">${esc(x.n)}</div><div class="s">${x.cards.length} карточек · тест из ${x.quiz.length} вопросов${prog[x.id] != null ? ` · ✅ ${prog[x.id]} из ${x.quiz.length}` : ''}</div></div></a>`;
+      app.innerHTML = `<h1>🎓 Школа питания</h1><p class="muted">Короткие уроки на 3 минуты по клиническим рекомендациям и мини-тест: проверьте себя.</p>
+        ${mine.length ? `<h2>Советуем вам</h2>${mine.map(item).join('')}<h2>Другие уроки</h2>` : ''}${rest.map(item).join('')}${DISCLAIMER}`;
+      return;
+    }
+    app.innerHTML = `<h1>${L.e} ${esc(L.n)}</h1>
+      ${L.cards.map((c, i) => `<div class="card lcard"><div class="t"><span class="ln">${i + 1}</span>${esc(c[0])}</div><p>${esc(c[1])}</p><div class="src">${srcLink(c[2])}</div></div>`).join('')}
+      <h2>✍️ Проверьте себя</h2><div id="quiz">${L.quiz.map((q, i) => `<div class="card qz" data-q="${i}"><b>${i + 1}. ${esc(q.q)}</b>${q.a.map((a, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${esc(a)}</span></label>`).join('')}<div class="qe"></div></div>`).join('')}</div>
+      <button class="btn block" id="qchk">Проверить ответы</button><div id="qres"></div>
+      <a class="btn gray block" href="#/school" style="margin-top:10px">← Все уроки</a>${DISCLAIMER}`;
+    $('#qchk').onclick = () => {
+      let score = 0, miss = 0;
+      L.quiz.forEach((q, i) => {
+        const v = $(`input[name=q${i}]:checked`), box = $(`[data-q="${i}"]`), ok = v && +v.value === q.r;
+        if (!v) miss++; if (ok) score++;
+        box.classList.toggle('good', !!ok); box.classList.toggle('bad', !!v && !ok);
+        box.querySelector('.qe').innerHTML = v ? `<div class="${ok ? 'okbox' : 'tip'}">${ok ? '✅ Верно.' : '❌ Правильно: ' + esc(q.a[q.r]) + '.'} ${esc(q.e)}</div>` : '';
+      });
+      if (miss) { $('#qres').innerHTML = `<div class="tip">Ответьте на все вопросы (осталось ${miss}).</div>`; return; }
+      prog[L.id] = Math.max(prog[L.id] || 0, score); store.set('school', prog);
+      $('#qres').innerHTML = `<div class="${score === L.quiz.length ? 'okbox' : 'tip'}"><b>${score} из ${L.quiz.length}</b> ${score === L.quiz.length ? '🎉 Отлично! Вы знаете главное.' : '- прочитайте карточки ещё раз и попробуйте снова.'}</div>`;
+    };
   },
 
   settings() {
@@ -1397,4 +1693,5 @@ function route() {
 $('#back').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
 window.addEventListener('hashchange', route);
 route();
+setInterval(remTick, 20000); remTick();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
