@@ -491,10 +491,10 @@ function waterInfo(p) {
   if (has('pregnancy')) l += 0.3;
   if (has('lactation')) l += 0.7;
   const src = ['efsa_water'], fx = x => String(Math.round(x * 10) / 10).replace('.', ',');
-  let t = `Воды в сумме около ${fx(l)} л в день: примерно ${fx(l * 0.8)} л - питьё (вода, чай, супы, напитки), остальное даёт еда. В жару и при нагрузках нужно больше.`;
+  let d = l * 0.8, t = `Воды в сумме около ${fx(l)} л в день: примерно ${fx(l * 0.8)} л - питьё (вода, чай, супы, напитки), остальное даёт еда. В жару и при нагрузках нужно больше.`;
   if (a >= 65) { t += ' После 65 лет жажда слабее - пейте понемногу в течение дня, не дожидаясь жажды.'; src.push('geri_espen'); }
-  if (has('stones_ox', 'stones_ur')) { t += ' При камнях в почках пейте столько, чтобы мочи было не меньше 2-2,5 л в день (обычно 2,5-3 л жидкости), если врач не ограничил.'; src.push('eau_stones'); }
-  return {t, src, l};
+  if (has('stones_ox', 'stones_ur')) { t += ' При камнях в почках пейте столько, чтобы мочи было не меньше 2-2,5 л в день (обычно 2,5-3 л жидкости), если врач не ограничил.'; src.push('eau_stones'); d = Math.max(d, 2.5); }
+  return {t, src, l, d};
 }
 const TAGL = {sugar: 'сахар', high_gi: 'быстрые углеводы', refined: 'рафинированный продукт', saturated: 'насыщенные жиры', fatty: 'жирный продукт', red_meat: 'красное мясо', high_purine: 'много пуринов', purine_mod: 'есть пурины', high_potassium: 'много калия', high_phosphorus: 'много фосфора', high_sodium: 'много соли', high_oxalate: 'много оксалатов', high_fodmap: 'может вызывать вздутие (FODMAP)', coarse: 'грубая клетчатка', gas: 'вызывает газы', acid: 'кислый продукт', vitK: 'много витамина K', vitA_high: 'очень много витамина A', organ: 'субпродукты', caffeine: 'кофеин', lactose: 'лактоза', starchy: 'крахмалистый продукт', fermented: 'ферментированный продукт'};
 function foodVerdict(f, p, R) {
@@ -549,7 +549,7 @@ const views = {
       <div class="hx-top"><img src="icons/logo.svg" alt="" class="hx-logo"><span class="hx-tag">ИИ + клинические рекомендации</span></div>
       ${ok ? `<h1 class="hx-title">Ваш план <span class="grad">здоровья</span></h1>
         <p class="hx-sub">${esc(p.conds.map(id => cond[id] && cond[id].n).filter(Boolean).slice(0, 2).join(', ') || 'Здоровое питание')}${p.conds.length > 2 ? ' и ещё ' + (p.conds.length - 2) : ''} · ${esc(p.city)}</p>
-        <div class="hx-stats"><div><b>${c.kcal}</b><span>ккал в день</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div>${c.bmi ? `<div><b>${c.bmi.toFixed(1).replace('.', ',')}</b><span>ИМТ</span></div>` : ''}${w && w.l ? `<div><b>${String(Math.round(w.l * 8) / 10).replace('.', ',')} л</b><span>питья</span></div>` : ''}</div>`
+        <div class="hx-stats"><div><b>${c.kcal}</b><span>ккал в день</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div>${c.bmi ? `<div><b>${c.bmi.toFixed(1).replace('.', ',')}</b><span>ИМТ</span></div>` : ''}${w && w.d ? `<div><b>${String(Math.round(w.d * 10) / 10).replace('.', ',')}${w.d > w.l * 0.8 ? '+' : ''} л</b><span>питья</span></div>` : ''}</div>`
       : `<h1 class="hx-title">Еда, которая <span class="grad">лечит</span></h1>
         <p class="hx-sub">Меню при болезнях и для здоровья - с учётом аллергий, бюджета и цен в вашем городе. По клиническим рекомендациям.</p>
         <div class="hx-cta"><a class="btn glow" href="#/talk">🎤 Рассказать о себе</a><a class="btn ghost" href="#/profile">📝 Анкета за 2 минуты</a></div>
