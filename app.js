@@ -494,7 +494,7 @@ function waterInfo(p) {
   let t = `Воды в сумме около ${fx(l)} л в день: примерно ${fx(l * 0.8)} л - питьё (вода, чай, супы, напитки), остальное даёт еда. В жару и при нагрузках нужно больше.`;
   if (a >= 65) { t += ' После 65 лет жажда слабее - пейте понемногу в течение дня, не дожидаясь жажды.'; src.push('geri_espen'); }
   if (has('stones_ox', 'stones_ur')) { t += ' При камнях в почках пейте столько, чтобы мочи было не меньше 2-2,5 л в день (обычно 2,5-3 л жидкости), если врач не ограничил.'; src.push('eau_stones'); }
-  return {t, src};
+  return {t, src, l};
 }
 const TAGL = {sugar: 'сахар', high_gi: 'быстрые углеводы', refined: 'рафинированный продукт', saturated: 'насыщенные жиры', fatty: 'жирный продукт', red_meat: 'красное мясо', high_purine: 'много пуринов', purine_mod: 'есть пурины', high_potassium: 'много калия', high_phosphorus: 'много фосфора', high_sodium: 'много соли', high_oxalate: 'много оксалатов', high_fodmap: 'может вызывать вздутие (FODMAP)', coarse: 'грубая клетчатка', gas: 'вызывает газы', acid: 'кислый продукт', vitK: 'много витамина K', vitA_high: 'очень много витамина A', organ: 'субпродукты', caffeine: 'кофеин', lactose: 'лактоза', starchy: 'крахмалистый продукт', fermented: 'ферментированный продукт'};
 function foodVerdict(f, p, R) {
@@ -532,25 +532,43 @@ const DISCLAIMER = '<p class="muted small">Приложение основано
 const views = {
   home() {
     setTab('home');
-    const p = profile();
-    app.innerHTML = `<div class="hero"><img src="icons/logo.svg" alt="" class="hero-logo"><div><h1>${APP_NAME}</h1>
-      <p>Лечебное и здоровое питание по клиническим рекомендациям - с учётом болезней, аллергий, бюджета и цен в вашем городе.</p></div></div>
-      ${filled(p) ? targetsCard(p) : `<a class="card big-cta" href="#/talk"><span class="e">🎤</span><div class="t">Расскажите о себе</div><div class="s">Голосом или текстом: что беспокоит, какие болезни, какой бюджет. ИИ сам заполнит анкету и составит меню.</div></a>
-      <a class="card" href="#/profile"><div class="t">📝 Заполнить анкету вручную</div><div class="s">Пол, возраст, рост, вес, болезни, аллергии, город, бюджет</div></a>`}
-      <div class="grid2">
-        <a class="card big" href="#/menu"><span class="e">📅</span>Меню<br><span class="s">день, неделя, месяц</span></a>
-        <a class="card big" href="#/recipes"><span class="e">👩‍🍳</span>Рецепты<br><span class="s">пошагово</span></a>
-        <a class="card big" href="#/shop"><span class="e">🛒</span>Покупки<br><span class="s">${esc(p.city)}</span></a>
-        <a class="card big" href="#/ai"><span class="e">💬</span>ИИ-помощник<br><span class="s">с источниками</span></a>
+    const p = profile(), ok = filled(p), c = ok ? calc(p) : null, w = ok ? waterInfo(p) : null;
+    const got = Object.keys(store.get('got', {})).length > 0;
+    const path = [['🎤', 'Расскажите о себе', 'голосом, текстом или анкетой', ok, ok ? '#/profile' : '#/talk'], ['📅', 'Получите меню', 'на день, неделю или месяц', ok && store.get('menuSeen', 0), '#/menu'], ['🛒', 'Купите по списку', 'с ценами вашего города', got, '#/shop']];
+    let today = '';
+    if (ok) try {
+      const pl = buildPlan(p, 1, store.get('seed', 1)), d = pl.days[0], sum = d.reduce((a, x) => (a.k += x.n.kcal, a.r += x.n.cost, a), {k: 0, r: 0});
+      today = `<section class="glass today"><div class="sec-h"><b>🍽 Меню на сегодня</b><span class="muted small">${r0(sum.k)} ккал · ${rub(sum.r)}</span></div>
+        ${d.map(x => `<a class="trow" href="#/r/${x.d.id}"><span class="sl">${x.slot}</span><span class="dn">${esc(x.d.n)}</span><span class="go">›</span></a>`).join('')}
+        <a class="btn block" href="#/menu/day">Открыть меню и покупки</a></section>`;
+    } catch (e) { today = ''; }
+    const cs = p.conds.map(id => cond[id]).filter(c => c && c.tips && c.tips.length), tips = (cs.length ? cs : [cond.healthy]).flatMap(c => c.tips);
+    const tip = tips[Math.floor(Date.now() / 864e5) % tips.length];
+    const tiles = [['#/menu', '📅', 'Меню', 'g1'], ['#/recipes', '👩‍🍳', 'Рецепты', 'g2'], ['#/shop', '🛒', 'Покупки', 'g3'], ['#/ai', '💬', 'ИИ-помощник', 'g4'], ['#/labs', '🧪', 'Анализы', 'g5'], ['#/check', '✅', 'Можно или нельзя', 'g6']];
+    app.innerHTML = `<section class="hx"><div class="hx-orb o1"></div><div class="hx-orb o2"></div>
+      <div class="hx-top"><img src="icons/logo.svg" alt="" class="hx-logo"><span class="hx-tag">ИИ + клинические рекомендации</span></div>
+      ${ok ? `<h1 class="hx-title">Ваш план <span class="grad">здоровья</span></h1>
+        <p class="hx-sub">${esc(p.conds.map(id => cond[id] && cond[id].n).filter(Boolean).slice(0, 2).join(', ') || 'Здоровое питание')}${p.conds.length > 2 ? ' и ещё ' + (p.conds.length - 2) : ''} · ${esc(p.city)}</p>
+        <div class="hx-stats"><div><b>${c.kcal}</b><span>ккал в день</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div>${c.bmi ? `<div><b>${c.bmi.toFixed(1).replace('.', ',')}</b><span>ИМТ</span></div>` : ''}${w && w.l ? `<div><b>${String(Math.round(w.l * 8) / 10).replace('.', ',')} л</b><span>питья</span></div>` : ''}</div>`
+      : `<h1 class="hx-title">Еда, которая <span class="grad">лечит</span></h1>
+        <p class="hx-sub">Меню при болезнях и для здоровья - с учётом аллергий, бюджета и цен в вашем городе. По клиническим рекомендациям.</p>
+        <div class="hx-cta"><a class="btn glow" href="#/talk">🎤 Рассказать о себе</a><a class="btn ghost" href="#/profile">📝 Анкета за 2 минуты</a></div>
+        <div class="hx-pills"><span>Бесплатно</span><span>Без регистрации</span><span>Данные только у вас</span></div>`}
+      </section>
+      <div class="path">${path.map(([e, t, s2, done, h], i) => `<a class="pstep ${done ? 'done' : ''}" href="${h}"><span class="pn">${done ? '✓' : i + 1}</span><span class="pe">${e}</span><b>${t}</b><small>${s2}</small></a>`).join('')}</div>
+      ${today}
+      <div class="tiles">${tiles.map(([h, e, t, g]) => `<a class="tile" href="${h}"><span class="ti ${g}">${e}</span>${t}</a>`).join('')}</div>
+      ${tip ? `<section class="glass tipday"><div class="sec-h"><b>💡 Совет дня</b></div><p>${esc(tip[0])}</p><div class="src">${srcLink(tip[1])}</div></section>` : ''}
+      ${ok ? `<details class="glass norms"><summary>📊 Мои нормы: калории, БЖУ, ИМТ, вода</summary>${targetsCard(p)}</details>` : ''}
+      <div class="links">
+        <a href="#/style"><span>🍽</span><div><b>Стратегия питания</b><small>${STYLE[p.style] ? esc(STYLE[p.style][1]) : 'готовить самому или покупать готовое'}</small></div></a>
+        ${ok ? '<a href="#/talk"><span>🎤</span><div><b>Рассказать о себе заново</b><small>если что-то изменилось</small></div></a>' : ''}
+        <a href="#/help"><span>📖</span><div><b>Инструкция</b><small>пошагово и простыми словами</small></div></a>
+        <a href="#/sources"><span>📚</span><div><b>Доказательная база</b><small>${Object.keys(SRC).length} источников: клинические рекомендации, ВОЗ, Cochrane</small></div></a>
       </div>
-      <a class="card" href="#/style"><div class="t">🍽 Стратегия питания</div><div class="s">${STYLE[p.style] ? STYLE[p.style][0] + ' ' + STYLE[p.style][1] + ' - открыть план' : 'Готовить самому или покупать готовое? Ответьте на 4 вопроса - составим план под вас'}</div></a>
-      <a class="card" href="#/labs"><div class="t">🧪 Мои анализы</div><div class="s">Добавьте анализы вручную или фото бланка - объясним простыми словами, что в норме, что изменилось и что делать</div></a>
-      <a class="card" href="#/check"><div class="t">✅ Можно или нельзя?</div><div class="s">Найдите продукт и узнайте, подходит ли он вам при ваших болезнях и аллергиях</div></a>
-      <a class="card" href="#/help"><div class="t">📖 Инструкция</div><div class="s">Как пользоваться приложением, чтобы получить максимум пользы - пошагово и простыми словами</div></a>
-      ${filled(p) ? '<a class="btn gray block" href="#/talk">🎤 Рассказать о себе заново</a>' : ''}
-      <a class="card" href="#/sources"><div class="t">📚 Доказательная база</div><div class="s">${Object.keys(SRC).length} источников: клинические рекомендации РФ, ВОЗ, обзоры Cochrane, ESPEN, ADA, ESC, KDIGO и др. ИИ дополнительно ищет свежие обзоры в PubMed.</div></a>
       ${DISCLAIMER}`;
   },
+
 
   talk() {
     setTab('talk');
@@ -680,7 +698,7 @@ const views = {
     setTab('menu');
     const p = profile();
     if (!filled(p)) { app.innerHTML = `<h1>Меню</h1><div class="tip">Сначала расскажите о себе или заполните анкету.</div><a class="btn block" href="#/talk">🎤 Рассказать о себе</a><br><a class="btn gray block" href="#/profile">📝 Анкета</a>`; return; }
-    period = PER[period] ? period : store.get('period', 'day'); store.set('period', period);
+    period = PER[period] ? period : store.get('period', 'day'); store.set('period', period); store.set('menuSeen', 1);
     const seed = store.get('seed', 1), n = PER[period][1];
     const plan = buildPlan(p, n, seed);
     if (plan.error) { app.innerHTML = `<h1>Меню</h1><div class="warn">${esc(plan.error)}</div>`; return; }
@@ -1368,6 +1386,7 @@ function showIntake(o, text, ai, err) {
 }
 
 function route() {
+  app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); window.scrollTo(0, 0);
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   app.onclick = app.oninput = app.onchange = null;
   (views[parts[0]] || views.home)(parts[1], parts[2]);
