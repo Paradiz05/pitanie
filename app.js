@@ -731,7 +731,7 @@ const views = {
     $$('input[name=per]').forEach(r => r.onchange = () => location.hash = '#/menu/' + r.value);
     $('#regen').onclick = () => { store.set('seed', (seed * 7919 + 13) % 100000); views.menu(period); };
     $('#print').onclick = () => { $$('details').forEach(d => d.open = true); window.print(); };
-    $('#share').onclick = () => shareText(APP_NAME + ': меню', `${APP_NAME} - меню на ${PER[period][0]}, ${plan.c.kcal} ккал в день\n\n` + plan.days.map((day, i) => dayTitle(i, n) + '\n' + day.map(x => `- ${x.slot}: ${x.d.n} (${r0(x.n.kcal)} ккал)`).join('\n')).join('\n\n') + `\n\nСтоимость: ${rub(total)} за ${PER[period][0]} (${p.city}, на ${people} чел.)`);
+    $('#share').onclick = () => shareText(APP_NAME + ': меню', `${APP_NAME} - меню на ${PER[period][0]}, ${plan.c.kcal} ккал в день\n\n` + plan.days.map((day, i) => dayTitle(i, n) + '\n' + day.map(x => `- ${x.slot}: ${x.d.n} (${r0(x.n.kcal)} ккал)`).join('\n')).join('\n\n') + (plan.notes.length ? '\n\n' + plan.notes.join('\n') : '') + `\n\nСтоимость: ${rub(total)} за ${PER[period][0]} (${p.city}, на ${people} чел.)`);
     $$('.nolike').forEach(b => b.onclick = () => {
       const d = DISHES.find(x => x.id === b.dataset.id), s = new Set(store.get('nolike', [])), y = window.scrollY;
       const open = $$('details.day').map(x => x.open);
