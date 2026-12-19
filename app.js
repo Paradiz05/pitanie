@@ -166,7 +166,7 @@ function planDays(p, nDays, seed, costW) {
   const pool = {b: [], s: [], soup: [], m: []};
   DISHES.forEach(d => { if (!dishBlock(d, R)) pool[d.t].push(d); });
   const nolike = new Set(store.get('nolike', []));
-  Object.keys(pool).forEach(t => { const f = pool[t].filter(d => !nolike.has(d.id)); if (f.length) pool[t] = f; });
+  Object.keys(pool).forEach(t => { const f = pool[t].filter(d => !nolike.has(d.id)); if (f.length || t === 'soup' || t === 's') pool[t] = f; });
   if (!pool.soup.length) pool.soup = pool.m;
   const notes = [], overTags = new Set();
   let slots = SLOTS[nMeals].map(([t, share], i) => [t, share, SLOT_NAME(i, nMeals)]);
