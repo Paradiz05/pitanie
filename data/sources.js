@@ -27,6 +27,8 @@ window.SOURCES = {
   medline_levodopa: {t:'MedlinePlus. Карбидопа/леводопа', u:'https://medlineplus.gov/druginfo/meds/a601068.html'},
   niddk_hypo: {t:'NIDDK (NIH). Низкий сахар крови (гипогликемия): правило 15 г', u:'https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia'},
   who_dm_dx:  {t:'ВОЗ/IDF 2006. Определение и диагностика сахарного диабета и промежуточной гипергликемии', u:'https://www.who.int/publications/i/item/definition-and-diagnosis-of-diabetes-mellitus-and-intermediate-hyperglycaemia'},
+  efsa_caf:   {t:'EFSA 2015. Безопасность кофеина', u:'https://www.efsa.europa.eu/en/topics/topic/caffeine'},
+  who_alcohol: {t:'ВОЗ 2023. Безопасного уровня потребления алкоголя нет', u:'https://www.who.int/europe/news/item/04-01-2023-no-level-of-alcohol-consumption-is-safe-for-our-health'},
   ada26_6:    {t:'ADA. Standards of Care in Diabetes-2026, раздел 6 (цели по сахару, гипогликемия)', u:P(41358894)},
   ada26_9:    {t:'ADA. Standards of Care in Diabetes-2026, раздел 9 (сахароснижающие лекарства)', u:P(41358900)},
   ada26:      {t:'ADA. Standards of Care in Diabetes-2026, раздел 5 (питание)', u:P(41358898)},

@@ -311,7 +311,8 @@ function knowledge(p) {
   const first = CONDS.filter(c => mine.has(c.id)), rest = CONDS.filter(c => !mine.has(c.id));
   return first.concat(rest).map(line).join('\n\n');
 }
-function systemChat(p, refs = []) {
+function systemChat(p, refs = [], q = '') {
+  const mt = mineText(q), healthyOnly = !p.conds.some(id => cond[id] && cond[id].g !== 'Общее');
   return `Ты - ИИ-помощник приложения «${APP_NAME}» по здоровому и лечебному питанию. Отвечаешь как опытный врач-диетолог, но простым языком, коротко, по-русски, в Markdown.
 
 ПРАВИЛА:
@@ -325,7 +326,9 @@ function systemChat(p, refs = []) {
 8. Предлагай сначала самые бюджетные продукты.
 9. Ничего не придумывай от себя: только то, что есть в базе знаний и найденных исследованиях. После ответа ты сам проверишь его на ошибки.
 10. Учитывай ИМТ из анкеты, но помни: ИМТ - ориентир, а не диагноз. При избыточном весе и ожирении советуй плавное снижение: 5-10% веса за 6 месяцев, 0,5-1 кг в неделю, без голодания [src:obes_aha]. При дефиците массы не советуй худеть: больше калорий и белка, а при потере веса без причины - к врачу. После 65 лет оптимум ИМТ 22-27: худеть только медленно, сохраняя белок и мышцы [src:geri_espen]. При беременности и до 18 лет вес оценивает только врач.
-11. В конце коротко: «Это не замена консультации врача».
+11. Говори, насколько сильны доказательства, простыми словами: «доказано надёжно» (клинические рекомендации, систематические обзоры, метаанализы), «есть одно крупное исследование», «данных мало, пока не доказано». Методы с малым количеством данных не советуй как лечение.
+12. Материалы пользователя (ключи [my_...]) добавил сам человек, приложение их не проверяло. Используй их, помечай ключом и словами «по вашему материалу». Если материал противоречит клиническим рекомендациям, прямо скажи об этом и следуй рекомендациям.
+13. В конце коротко: «Это не замена консультации врача».
 
 АНКЕТА ЧЕЛОВЕКА:
 ${profileText(p)}
@@ -335,9 +338,9 @@ ${refs.length ? refs.map(r => `[pm${r.pmid}] ${r.type}, ${r.y}, ${r.j}. ${r.t}\n
 
 БАЗА ЗНАНИЙ (болезни и рекомендации):
 ${knowledge(p)}
-
+${healthyOnly && window.HEALTHY ? '\nЗДОРОВОЕ ПИТАНИЕ ДЛЯ ЛЮДЕЙ БЕЗ ХРОНИЧЕСКИХ БОЛЕЗНЕЙ:\n' + HEALTHY.topics.flatMap(t => t.cards).concat(HEALTHY.ages.map(a => [a.n, a.t, a.s])).map(c => `- ${c[0]}: ${c[1]} [src:${c[2]}]`).join('\n') + '\n' : ''}${mt ? '\nМАТЕРИАЛЫ ПОЛЬЗОВАТЕЛЯ (добавлены самим человеком, не проверены):\n' + mt + '\n' : ''}
 СПИСОК ИСТОЧНИКОВ БАЗЫ (ключ: название):
-${Object.entries(SRC).map(([k, v]) => k + ': ' + v.t).join('\n')}`;
+${Object.entries(SRC).map(([k, v]) => k + ': ' + v.t + ' (' + LV[lvOf(k)][1] + ')').join('\n')}`;
 }
 function withSources(text, refs = {}) {
   const used = [], ok = k => SRC[k] || refs[k];
@@ -350,10 +353,68 @@ function withSources(text, refs = {}) {
   return {html: md(out).replace(/&lt;sup&gt;\[(\d+)\]&lt;\/sup&gt;/g, '<sup class="ref">[$1]</sup>'), used};
 }
 const srcType = k => /Cochrane/.test(SRC[k].t) ? 'Обзор Cochrane' : /^ВОЗ|WHO/.test(SRC[k].t) ? 'ВОЗ' : /Минздрав|РФ|Росс/.test(SRC[k].t) ? 'Клинические рекомендации РФ' : 'Рекомендации / руководство';
+const LV = {sr: ['🟢', 'сильные доказательства', 'Систематический обзор или метаанализ многих исследований'], gl: ['🟢', 'клиническая рекомендация', 'Вывод экспертов по всем исследованиям'], rct: ['🟡', 'одно крупное исследование', 'Надёжное исследование, но одно'], ref: ['🔵', 'справочник', 'Официальный справочник или инструкция'], weak: ['🟠', 'мало данных', 'Исследований мало или они противоречат друг другу'], mine: ['⚪', 'ваш материал', 'Добавлен вами, приложение его не проверяло']};
+const lvOf = (k, w) => w === 'weak' ? 'weak' : /^my_/.test(k) ? 'mine' : /^co_/.test(k) || /Cochrane|метаанализ/i.test((SRC[k] || {}).t || '') ? 'sr' : ['predimed', 'dash', 'direct', 'borghi'].includes(k) ? 'rct' : /^(nhs_|medline|fda_|ods|usda|niddk_|hsph_)/.test(k) ? 'ref' : 'gl';
+const lvRef = t => /обзор|мета/i.test(t || '') ? 'sr' : /рекоменд|guideline/i.test(t || '') ? 'gl' : /РКИ|рандом/i.test(t || '') ? 'rct' : 'weak';
+const lvSpan = l => `<span class="lv lv-${l}" title="${esc(LV[l][2])}">${LV[l][0]} ${LV[l][1]}</span>`;
+const flagBtn = '<button class="flag" data-flag type="button" title="Сообщить, что совет неточный" aria-label="Совет неточный">⚑</button>';
+const srcTag = (k, w) => SRC[k] ? `${lvSpan(lvOf(k, w))} ${srcLink(k)} ${flagBtn}` : flagBtn;
+const ISSUES = 'https://github.com/Paradiz05/pitanie/issues/new', cut = (t, n) => Array.from(t).slice(0, n).join('');
+function openFlag(txt) {
+  const d = document.createElement('dialog'); d.className = 'dlg';
+  d.innerHTML = `<h2>⚑ Совет неточный?</h2><div class="hint small">${esc(txt)}</div>
+    <label>Что не так? Если знаете - дайте ссылку на источник.<textarea id="flc" placeholder="Например: в рекомендации 2025 года норма другая"></textarea></label>
+    <div class="row"><button class="btn" id="flgh">Отправить разработчику</button><button class="btn gray" id="flsh">📤 Поделиться</button></div>
+    <p class="small muted">«Отправить разработчику» откроет GitHub (нужен бесплатный аккаунт). Данные анкеты не отправляются. Можно и просто переслать текст через «Поделиться».</p>
+    <button class="btn gray block" id="flx">Закрыть</button>`;
+  document.body.appendChild(d); d.showModal ? d.showModal() : d.setAttribute('open', '');
+  const close = () => { d.close && d.close(); d.remove(); };
+  const body = () => `Совет:\n> ${txt.replace(/\n/g, '\n> ')}\n\nЧто не так:\n${$('#flc').value.trim() || '-'}\n\nСтраница: ${location.hash || '#/'}`;
+  const keep = () => { const f = store.get('flags', []); f.push({d: isoDay(), txt, c: $('#flc').value.trim()}); store.set('flags', f.slice(-50)); };
+  $('#flgh').onclick = () => { keep(); window.open(`${ISSUES}?title=${encodeURIComponent('Неточный совет: ' + cut(txt, 70))}&body=${encodeURIComponent(cut(body(), 6000))}`, '_blank', 'noopener'); close(); };
+  $('#flsh').onclick = () => { keep(); shareText('Неточный совет в ЕдаЛечит', body()); close(); };
+  $('#flx').onclick = close; d.addEventListener('cancel', close);
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-flag]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const box = b.closest('li, .why, .tip, .okbox, .warn, .lcard, .msg, .card, p, details, section') || b.parentElement;
+  openFlag(box.innerText.replace(/⚑/g, '').replace(/(?:🟢|🟡|🔵|🟠|⚪) (сильные доказательства|клиническая рекомендация|одно крупное исследование|справочник|мало данных|ваш материал)/gu, '').replace(/\s+\n/g, '\n').trim().slice(0, 800).replace(/[\uD800-\uDBFF]$/, ''));
+});
+const MINE_KIND = {gl: 'Клиническая рекомендация', art: 'Научная статья', doc: 'Рекомендация моего врача', other: 'Другое'};
+const mineAll = () => store.get('mine', []);
+function syncMine() {
+  Object.keys(SRC).filter(k => /^my_/.test(k)).forEach(k => delete SRC[k]);
+  mineAll().forEach(m => { SRC['my_' + m.id] = {t: 'Ваш материал: ' + m.t + ' (' + MINE_KIND[m.kind] + ')', u: m.u || '#/mine'}; });
+}
+function mineText(q) {
+  const ms = mineAll().filter(m => m.on !== false && m.txt); if (!ms.length) return '';
+  const words = s => new Set((s.toLowerCase().match(/[а-яёa-z0-9]{4,}/g) || []).map(w => w.slice(0, 5)));
+  const qw = words(q || '');
+  const chunks = ms.flatMap(m => m.txt.split(/\n\s*\n/).reduce((a, par) => { const l = a[a.length - 1]; if (l && l.length + par.length < 900) a[a.length - 1] = l + '\n' + par; else a.push(par); return a; }, []).map((t, i) => ({m, i, t: t.slice(0, 1800), s: [...words(t)].filter(w => qw.has(w)).length})));
+  const all = chunks.reduce((n, c) => n + c.t.length, 0) <= 6000;
+  let n = 0;
+  const pick = (all ? chunks : chunks.filter(c => c.s > 0).sort((a, b) => b.s - a.s)).filter(c => (n += c.t.length) <= 6000);
+  if (!pick.length) return '';
+  pick.sort((a, b) => a.m.id === b.m.id ? a.i - b.i : 0);
+  return pick.map(c => `[my_${c.m.id}] «${c.m.t}» (${MINE_KIND[c.m.kind]}): ${c.t}`).join('\n\n');
+}
+let pdfP = null;
+function pdfText(file, onp) {
+  const load = (src, sri) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.integrity = sri; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => no(new Error('Не удалось загрузить чтение PDF. Проверьте интернет.')); document.head.appendChild(s); });
+  const base = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  pdfP = pdfP || load(base + 'pdf.worker.min.js', 'sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2').then(() => load(base + 'pdf.min.js', 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e')).catch(e => { pdfP = null; throw e; });
+  return pdfP.then(async () => {
+    const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+    const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false}).promise, out = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 200); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out.push(tc.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('')); onp && onp(r0(i / doc.numPages * 100)); }
+    return out.join('\n\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  });
+}
 function srcItem(k, refs) {
   const r = refs[k];
-  if (r) return `<li><span class="badge ev">${esc(r.type)}</span> <a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a> <span class="muted">${esc(r.j)}, ${esc(r.y)} · PMID ${esc(r.pmid)}</span></li>`;
-  return `<li><span class="badge ev">${esc(srcType(k))}</span> ${srcLink(k)}</li>`;
+  if (r) return `<li>${lvSpan(lvRef(r.type))} <span class="badge ev">${esc(r.type)}</span> <a href="${esc(r.u)}" target="_blank" rel="noopener">${esc(r.t)}</a> <span class="muted">${esc(r.j)}, ${esc(r.y)} · PMID ${esc(r.pmid)}</span></li>`;
+  return `<li>${lvSpan(lvOf(k))} <span class="badge ev">${esc(srcType(k))}</span> ${srcLink(k)}</li>`;
 }
 function sourcesHtml(used, refs = {}) {
   if (!used.length) return '<div class="srcs muted">В этом ответе нет ссылок на источники - перепроверьте у врача.</div>';
@@ -560,7 +621,7 @@ function gluFlag(v, when, p) {
   return ['ok', 'Сахар в норме.', 'who_dm_dx'];
 }
 const FLAG_CLS = {crit: 'warn', hi: 'tip', lo: 'tip', ok: 'okbox'};
-const flagHtml = f => f ? `<div class="${FLAG_CLS[f[0]]}">${esc(f[1])}${f[2] ? ` <span class="src">— ${srcLink(f[2])}</span>` : ''}</div>` : '';
+const flagHtml = f => f ? `<div class="${FLAG_CLS[f[0]]}">${esc(f[1])}${f[2] ? ` <span class="src">— ${srcTag(f[2])}</span>` : ''}</div>` : '';
 function diaryRange(days) {
   const all = diaryAll(), end = isoDay(), out = [];
   for (let i = days - 1; i >= 0; i--) { const d = addDays(end, -i); if (all[d]) out.push([d, all[d]]); }
@@ -676,13 +737,15 @@ const views = {
       <div class="path">${path.map(([e, t, s2, done, h], i) => `<a class="pstep ${done ? 'done' : ''}" href="${h}"><span class="pn">${done ? '✓' : i + 1}</span><span class="pe">${e}</span><b>${t}</b><small>${s2}</small></a>`).join('')}</div>
       ${today}
       ${ok ? (() => { const de = diaryGet(isoDay()), gl = w && w.d ? Math.round(w.d / 0.25) : 0, ms = de.meals || []; return `<section class="glass dwid"><div class="sec-h"><b>📔 Дневник сегодня</b><a class="small" href="#/diary">открыть ›</a></div><div class="dw"><div>💧 <b id="hwn">${de.water || 0}</b>${gl ? ' из ' + gl : ''} стаканов</div><button class="btn sm" id="hwp">+ стакан</button></div>${ms.length ? `<div class="small muted">🍽 Съедено по меню: ${ms.filter(m => m.ok).length} из ${ms.length}</div>` : ''}</section>`; })() : ''}
+      <a class="hbanner" href="#/healthy"><span>🥗</span><div><b>Здоровое питание</b><small>правила для всех: тарелка здоровья, вода, этикетки, мифы</small></div><i>›</i></a>
       <div class="tiles">${tiles.map(([h, e, t, g]) => `<a class="tile" href="${h}"><span class="ti ${g}">${e}</span>${t}</a>`).join('')}</div>
-      ${tip ? `<section class="glass tipday"><div class="sec-h"><b>💡 Совет дня</b></div><p>${esc(tip[0])}</p><div class="src">${srcLink(tip[1])}</div></section>` : ''}
+      ${tip ? `<section class="glass tipday"><div class="sec-h"><b>💡 Совет дня</b></div><p>${esc(tip[0])}</p><div class="src">${srcTag(tip[1], tip[2])}</div></section>` : ''}
       ${ok ? `<details class="glass norms"><summary>📊 Мои нормы: калории, БЖУ, ИМТ, вода</summary>${targetsCard(p)}</details>` : ''}
       <div class="links">
         <a href="#/style"><span>🍽</span><div><b>Стратегия питания</b><small>${STYLE[p.style] ? esc(STYLE[p.style][1]) : 'готовить самому или покупать готовое'}</small></div></a>
         ${ok ? '<a href="#/talk"><span>🎤</span><div><b>Рассказать о себе заново</b><small>если что-то изменилось</small></div></a>' : ''}
         <a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a>
+        <a href="#/mine"><span>📂</span><div><b>Мои материалы</b><small>ваши статьи и методички - ИИ их учтёт</small></div></a>
         <a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a>
         <a href="#/help"><span>📖</span><div><b>Инструкция</b><small>пошагово и простыми словами</small></div></a>
         <a href="#/sources"><span>📚</span><div><b>Доказательная база</b><small>${Object.keys(SRC).length} источников: клинические рекомендации, ВОЗ, Cochrane</small></div></a>
@@ -845,7 +908,7 @@ const views = {
       <div class="row"><button class="btn gray" id="regen">🔄 Другое меню</button><a class="btn gray" href="#/shop">🛒 Покупки</a><button class="btn gray" id="print">🖨 Печать</button><button class="btn gray" id="share">📤 Отправить</button></div>
       <p class="muted small">Не нравится блюдо - нажмите 👎 рядом с ним, и меню подберёт замену. Сомневаетесь в продукте - <a href="#/check">проверьте, можно ли его вам</a>.</p>
       ${plan.days.map((day, i) => dayHtml(day, i, n)).join('')}
-      ${tips.length ? `<h2>Рекомендации при ваших состояниях</h2>${tips.map(t => `<div class="why"><b>${esc(t[0])}:</b> ${esc(t[1])} <span class="src">— ${srcLink(t[2])}</span></div>`).join('')}` : ''}
+      ${tips.length ? `<h2>Рекомендации при ваших состояниях</h2>${tips.map(t => `<div class="why"><b>${esc(t[0])}:</b> ${esc(t[1])} <span class="src">— ${srcTag(t[2], t[3])}</span></div>`).join('')}` : ''}
       ${plan.c.cs.filter(c => c.avoid && c.avoid !== '-').map(c => `<div class="tip"><b>${esc(c.n)} - избегать:</b> ${esc(c.avoid)}</div>`).join('')}
       ${DISCLAIMER}`;
     $$('input[name=per]').forEach(r => r.onchange = () => location.hash = '#/menu/' + r.value);
@@ -950,7 +1013,7 @@ const views = {
         const nf = Object.keys(refs).length;
         $('#aist').textContent = nf ? `📚 Нашёл научных работ: ${nf}. Сверяю с клиническими рекомендациями и готовлю ответ...` : '✍️ Готовлю ответ по клиническим рекомендациям...';
         const hist = c.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(({role, content}) => ({role, content}));
-        const sys = systemChat(profile(), Object.values(refs)), draft = await askAI(sys, hist, false);
+        const sys = systemChat(profile(), Object.values(refs), text), draft = await askAI(sys, hist, false);
         $('#aist').textContent = '🧐 Проверяю ответ: ищу ошибки и сверяю с источниками...';
         const chk = await selfCheck(sys, hist, draft);
         const used = withSources(chk.text, refs).used.filter(k => refs[k]);
@@ -1028,7 +1091,7 @@ const views = {
   sources() {
     setTab('');
     app.innerHTML = `<h1>Доказательная база</h1><p class="muted">Рекомендации приложения основаны на этих документах. Ссылки ведут на официальные сайты и PubMed.</p>
-      <div class="hint"><b>Насколько можно доверять:</b><ol><li><b>Клинические рекомендации</b> (Минздрав РФ, ВОЗ, ESPEN, ADA, ESC, KDIGO) - решения экспертов по всем исследованиям. Основа приложения.</li><li><b>Обзоры Cochrane</b> - самые строгие сводки всех исследований по вопросу.</li><li><b>Мета-анализы и систематические обзоры PubMed</b> - объединяют результаты многих исследований.</li></ol>ИИ-помощник при каждом вопросе дополнительно ищет свежие обзоры Cochrane и мета-анализы в PubMed и показывает их по кнопке «Показать источники».</div>
+      <p class="small">Метки у советов: ${Object.keys(LV).map(lvSpan).join(' ')}. Нашли ошибку - нажмите ⚑ рядом с советом.</p><div class="hint"><b>Насколько можно доверять:</b><ol><li><b>Клинические рекомендации</b> (Минздрав РФ, ВОЗ, ESPEN, ADA, ESC, KDIGO) - решения экспертов по всем исследованиям. Основа приложения.</li><li><b>Обзоры Cochrane</b> - самые строгие сводки всех исследований по вопросу.</li><li><b>Мета-анализы и систематические обзоры PubMed</b> - объединяют результаты многих исследований.</li></ol>ИИ-помощник при каждом вопросе дополнительно ищет свежие обзоры Cochrane и мета-анализы в PubMed и показывает их по кнопке «Показать источники».</div>
       <ol class="srclist">${Object.entries(SRC).map(([, v]) => `<li><a href="${esc(v.u)}" target="_blank" rel="noopener">${esc(v.t)}</a></li>`).join('')}</ol>
       <p class="muted small">Состав продуктов: Скурихин И.М. «Химический состав российских пищевых продуктов», USDA FoodData Central. Цены - ориентировочные, эконом-сегмент сетевых магазинов, пересчитаны по относительной стоимости продуктовой корзины в городах.</p>${DISCLAIMER}`;
   },
@@ -1152,7 +1215,7 @@ const views = {
     setTab('');
     const p = profile(), sel = new Set(p.meds || []);
     const groups = [...new Set(MEDS.map(m => m.g))];
-    const card = m => `<div class="card"><div class="t">💊 ${esc(m.n)}</div><ul class="plain">${m.tips.map(t => `<li>${esc(t[0])} <span class="src">— ${srcLink(t[1])}</span></li>`).join('')}</ul></div>`;
+    const card = m => `<div class="card"><div class="t">💊 ${esc(m.n)}</div><ul class="plain">${m.tips.map(t => `<li>${esc(t[0])} <span class="src">— ${srcTag(t[1], t[2])}</span></li>`).join('')}</ul></div>`;
     app.innerHTML = `<h1>💊 Лекарства и еда</h1>
       <p class="muted">Некоторые лекарства плохо сочетаются с едой или напитками. Отметьте, что вы принимаете, - приложение подскажет, что важно в питании. Это учтут ИИ-помощник и «Можно или нельзя?».</p>
       <div class="warn">Не меняйте лекарства, дозы и время приёма сами - только с врачом.</div>
@@ -1207,7 +1270,7 @@ const views = {
       return;
     }
     app.innerHTML = `<h1>${L.e} ${esc(L.n)}</h1>
-      ${L.cards.map((c, i) => `<div class="card lcard"><div class="t"><span class="ln">${i + 1}</span>${esc(c[0])}</div><p>${esc(c[1])}</p><div class="src">${srcLink(c[2])}</div></div>`).join('')}
+      ${L.cards.map((c, i) => `<div class="card lcard"><div class="t"><span class="ln">${i + 1}</span>${esc(c[0])}</div><p>${esc(c[1])}</p><div class="src">${srcTag(c[2], c[3])}</div></div>`).join('')}
       <h2>✍️ Проверьте себя</h2><div id="quiz">${L.quiz.map((q, i) => `<div class="card qz" data-q="${i}"><b>${i + 1}. ${esc(q.q)}</b>${q.a.map((a, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}"><span>${esc(a)}</span></label>`).join('')}<div class="qe"></div></div>`).join('')}</div>
       <button class="btn block" id="qchk">Проверить ответы</button><div id="qres"></div>
       <a class="btn gray block" href="#/school" style="margin-top:10px">← Все уроки</a>${DISCLAIMER}`;
@@ -1223,6 +1286,62 @@ const views = {
       prog[L.id] = Math.max(prog[L.id] || 0, score); store.set('school', prog);
       $('#qres').innerHTML = `<div class="${score === L.quiz.length ? 'okbox' : 'tip'}"><b>${score} из ${L.quiz.length}</b> ${score === L.quiz.length ? '🎉 Отлично! Вы знаете главное.' : '- прочитайте карточки ещё раз и попробуйте снова.'}</div>`;
     };
+  },
+
+  healthy() {
+    setTab('');
+    const H = window.HEALTHY, p = profile(), ok = filled(p), c = ok ? calc(p) : null, w = ok ? waterInfo(p) : null;
+    const chronic = p.conds.map(id => cond[id]).filter(x => x && x.g !== 'Общее');
+    const card = x => `<div class="lcard"><b>${esc(x[0])}</b><p>${esc(x[1])}</p><div class="src">${srcTag(x[2])}</div></div>`;
+    app.innerHTML = `<h1>🥗 Здоровое питание</h1>
+      <p class="muted">Простые правила для всех, у кого нет хронических болезней: как питаться, чтобы дольше оставаться здоровым. По рекомендациям ВОЗ и других авторитетных организаций.</p>
+      ${chronic.length ? `<div class="tip">У вас отмечены болезни (${esc(chronic.map(x => x.n).join(', '))}). Общие правила при них могут меняться - меню и советы приложения уже учитывают ваши болезни.</div>` : ''}
+      <section class="glass"><div class="sec-h"><b>📊 Мои нормы на день</b></div>${ok ? `<div class="kpis"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div><div><b>${c.fiber} г</b><span>клетчатки</span></div><div><b>до ${c.salt.toFixed(1)} г</b><span>соли</span></div></div><p class="small muted">${esc(bmiText(p))}${w ? '. ' + esc(w.t) : ''}</p>` : '<p class="small">Заполните <a href="#/profile">анкету</a> - покажем ваши калории, белок, воду и ИМТ.</p>'}
+        <div class="row"><a class="btn" href="#/menu">📅 Меню здорового питания</a><a class="btn gray" href="#/school/base">🎓 Пройти тест</a></div></section>
+      ${H.topics.map((t, i) => `<details class="hsec" ${i === 0 ? 'open' : ''}><summary><span>${t.e}</span> ${esc(t.n)}</summary>${t.cards.map(card).join('')}</details>`).join('')}
+      <details class="hsec"><summary><span>👨‍👩‍👧</span> Питание в разном возрасте</summary>${H.ages.map(a => card([a.e + ' ' + a.n, a.t, a.s])).join('')}</details>
+      <details class="hsec"><summary><span>❓</span> Мифы о питании</summary>${H.myths.map(m => `<div class="lcard"><b>❌ ${esc(m[0])}</b><p>✅ ${esc(m[1])}</p><div class="src">${srcTag(m[2])}</div></div>`).join('')}</details>
+      <div class="links"><a href="#/check"><span>✅</span><div><b>Можно или нельзя?</b><small>проверьте любой продукт</small></div></a><a href="#/ai"><span>🤖</span><div><b>Спросить ИИ-помощника</b><small>ответ со ссылками на источники</small></div></a></div>
+      <p class="small muted">Метки у советов: ${Object.keys(LV).filter(k => k !== 'mine').map(lvSpan).join(' ')}</p>${DISCLAIMER}`;
+  },
+
+  mine() {
+    setTab('');
+    const ms = mineAll();
+    app.innerHTML = `<h1>📂 Мои материалы</h1>
+      <p class="muted">Добавьте статьи, методички, клинические рекомендации или советы вашего врача. ИИ-помощник будет учитывать их в ответах и пометит, что сведения взяты из вашего материала.</p>
+      <div class="hint small">Материалы хранятся только на этом телефоне. Когда вы задаёте вопрос ИИ, подходящие отрывки (до 6000 знаков) отправляются вместе с вопросом. Не добавляйте документы с именами и личными данными. ИИ сверяет ваши материалы с клиническими рекомендациями и скажет, если они противоречат друг другу.</div>
+      <section class="glass"><b>➕ Добавить материал</b>
+        <label>Название<input type="text" id="mt" placeholder="Например: Клинические рекомендации по диабету 2025"></label>
+        <label>Что это<select id="mk">${Object.entries(MINE_KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>Ссылка на источник (если есть)<input type="url" id="mu" placeholder="https://..."></label>
+        <label>Текст<textarea id="mx" rows="7" placeholder="Вставьте текст или загрузите файл ниже"></textarea></label>
+        <label class="btn gray block">📄 Загрузить файл (PDF, TXT)<input type="file" id="mf" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden></label>
+        <div id="mmsg"></div><button class="btn block" id="msave">💾 Сохранить</button></section>
+      ${ms.length ? `<h2>Сохранено (${ms.length})</h2>${ms.map(m => `<div class="card"><div class="t">${esc(m.t)}</div><div class="s">${esc(MINE_KIND[m.kind])} · ${dateRu(m.d)} · ${m.txt.length.toLocaleString('ru-RU')} знаков${m.u ? ` · <a href="${esc(m.u)}" target="_blank" rel="noopener">ссылка</a>` : ''}</div>
+        <label class="opt"><input type="checkbox" data-mon="${m.id}" ${m.on !== false ? 'checked' : ''}><span>Учитывать в ответах ИИ</span></label>
+        <details><summary>Показать текст</summary><p class="small pre">${esc(m.txt.slice(0, 3000))}${m.txt.length > 3000 ? '…' : ''}</p></details>
+        <button class="btn gray sm" data-mdel="${m.id}">🗑 Удалить</button></div>`).join('')}` : ''}
+      <div class="tip">Хотите, чтобы материал вошёл в приложение для всех пользователей? Пришлите его разработчику: его проверят и добавят в базу знаний со ссылкой на источник.</div>`;
+    $('#mf').onchange = async () => {
+      const f = $('#mf').files[0]; if (!f) return;
+      if (!$('#mt').value.trim()) $('#mt').value = f.name.replace(/\.[^.]+$/, '');
+      $('#mmsg').innerHTML = '<div class="spinner"></div><p class="small muted center" id="mpr">Читаю файл...</p>';
+      try {
+        const t = /pdf$/i.test(f.name) || f.type === 'application/pdf' ? await pdfText(f, n => { const e = $('#mpr'); if (e) e.textContent = 'Читаю PDF: ' + n + '%'; }) : await f.text();
+        $('#mx').value = t; $('#mmsg').innerHTML = t.length > 50 ? `<div class="okbox">Прочитано ${t.length.toLocaleString('ru-RU')} знаков. Проверьте текст и нажмите «Сохранить».</div>` : '<div class="tip">В файле почти нет текста. Если это скан, скопируйте текст вручную.</div>';
+      } catch (e) { $('#mmsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+    };
+    $('#msave').onclick = () => {
+      const t = $('#mt').value.trim(), txt = $('#mx').value.trim(), u = $('#mu').value.trim();
+      if (!t || txt.length < 20) { $('#mmsg').innerHTML = '<div class="tip">Укажите название и вставьте текст (хотя бы пару предложений).</div>'; return; }
+      if (u && !/^https?:\/\//i.test(u)) { $('#mmsg').innerHTML = '<div class="tip">Ссылка должна начинаться с https://</div>'; return; }
+      const list = mineAll(); list.push({id: Date.now().toString(36), t, kind: $('#mk').value, u, txt: txt.slice(0, 150000), on: true, d: isoDay()});
+      try { store.set('mine', list); } catch (e) { $('#mmsg').innerHTML = '<div class="warn">Не хватает места в памяти телефона. Удалите старые материалы или сократите текст.</div>'; return; }
+      syncMine(); views.mine();
+    };
+    $$('[data-mon]').forEach(c => c.onchange = () => { store.set('mine', mineAll().map(m => m.id === c.dataset.mon ? Object.assign(m, {on: c.checked}) : m)); });
+    $$('[data-mdel]').forEach(b => b.onclick = () => { if (!confirm('Удалить материал?')) return; store.set('mine', mineAll().filter(m => m.id !== b.dataset.mdel)); syncMine(); views.mine(); });
   },
 
   settings() {
@@ -1650,7 +1769,7 @@ function msgHtml(m) {
   if (m.role === 'user') return `<div class="msg u">${esc(m.content)}</div>`;
   if (m.role === 'error') return `<div class="warn">${esc(m.content)}</div>`;
   const {html, used} = withSources(m.content, m.refs || {});
-  return `<div class="msg a">${html}${checkHtml(m)}${sourcesHtml(used, m.refs || {})}</div>`;
+  return `<div class="msg a">${html}${checkHtml(m)}${sourcesHtml(used, m.refs || {})}<div class="flagrow">${flagBtn} <span class="small muted">ответ неточный?</span></div></div>`;
 }
 function showIntake(o, text, ai, err) {
   const p = profile(), ch = [];
@@ -1686,11 +1805,12 @@ function showIntake(o, text, ai, err) {
 function route() {
   app.classList.remove('enter'); void app.offsetWidth; app.classList.add('enter'); window.scrollTo(0, 0);
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  app.onclick = app.oninput = app.onchange = null;
+  app.onclick = app.oninput = app.onchange = null; $$('dialog.dlg').forEach(d => d.remove());
   (views[parts[0]] || views.home)(parts[1], parts[2]);
   window.scrollTo(0, 0);
 }
 $('#back').onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
+syncMine();
 window.addEventListener('hashchange', route);
 route();
 setInterval(remTick, 20000); remTick();
