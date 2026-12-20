@@ -1017,7 +1017,7 @@ const views = {
         const nf = Object.keys(refs).length;
         $('#aist').textContent = nf ? `📚 Нашёл научных работ: ${nf}. Сверяю с клиническими рекомендациями и готовлю ответ...` : '✍️ Готовлю ответ по клиническим рекомендациям...';
         const hist = c.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(({role, content}) => ({role, content}));
-        const sys = systemChat(profile(), Object.values(refs), text), draft = await askAI(sys, hist, false);
+        const sys = systemChat(profile(), Object.values(refs), [text, ...prevQ].join("\n")), draft = await askAI(sys, hist, false);
         $('#aist').textContent = '🧐 Проверяю ответ: ищу ошибки и сверяю с источниками...';
         const chk = await selfCheck(sys, hist, draft);
         const used = withSources(chk.text, refs).used.filter(k => refs[k]);
