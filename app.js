@@ -391,10 +391,10 @@ function mineText(q) {
   const ms = mineAll().filter(m => m.on !== false && m.txt); if (!ms.length) return '';
   const words = s => new Set((s.toLowerCase().match(/[а-яёa-z0-9]{4,}/g) || []).map(w => w.slice(0, 5)));
   const qw = words(q || '');
-  const chunks = ms.flatMap(m => m.txt.split(/\n\s*\n/).reduce((a, par) => { const l = a[a.length - 1]; if (l && l.length + par.length < 900) a[a.length - 1] = l + '\n' + par; else a.push(par); return a; }, []).map((t, i) => ({m, i, t: t.slice(0, 1800), s: [...words(t)].filter(w => qw.has(w)).length})));
-  const all = chunks.reduce((n, c) => n + c.t.length, 0) <= 6000;
+  const pars = t => t.split(/\n\s*\n/).flatMap(par => par.length <= 900 ? [par] : par.match(/[^]{1,900}(?=\s|$)|[^]{1,900}/g));
+  const chunks = ms.flatMap(m => pars(m.txt).reduce((a, par) => { const l = a[a.length - 1]; if (l && l.length + par.length < 900) a[a.length - 1] = l + '\n' + par; else a.push(par); return a; }, []).map((t, i) => ({m, i, t, s: [...words(t)].filter(w => qw.has(w)).length})));
   let n = 0;
-  const pick = (all ? chunks : chunks.filter(c => c.s > 0).sort((a, b) => b.s - a.s)).filter(c => (n += c.t.length) <= 6000);
+  const pick = chunks.filter(c => c.s > 0).sort((a, b) => b.s - a.s).filter(c => (n += c.t.length) <= 6000);
   if (!pick.length) return '';
   pick.sort((a, b) => a.m.id === b.m.id ? a.i - b.i : 0);
   return pick.map(c => `[my_${c.m.id}] «${c.m.t}» (${MINE_KIND[c.m.kind]}): ${c.t}`).join('\n\n');
