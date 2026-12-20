@@ -340,7 +340,7 @@ ${refs.length ? refs.map(r => `[pm${r.pmid}] ${r.type}, ${r.y}, ${r.j}. ${r.t}\n
 ${knowledge(p)}
 ${healthyOnly && window.HEALTHY ? '\nЗДОРОВОЕ ПИТАНИЕ ДЛЯ ЛЮДЕЙ БЕЗ ХРОНИЧЕСКИХ БОЛЕЗНЕЙ:\n' + HEALTHY.topics.flatMap(t => t.cards).concat(HEALTHY.ages.map(a => [a.n, a.t, a.s])).map(c => `- ${c[0]}: ${c[1]} [src:${c[2]}]`).join('\n') + '\n' : ''}${mt ? '\nМАТЕРИАЛЫ ПОЛЬЗОВАТЕЛЯ (добавлены самим человеком, не проверены):\n' + mt + '\n' : ''}
 СПИСОК ИСТОЧНИКОВ БАЗЫ (ключ: название):
-${Object.entries(SRC).map(([k, v]) => k + ': ' + v.t + ' (' + LV[lvOf(k)][1] + ')').join('\n')}`;
+${Object.entries(SRC).filter(([k]) => !/^my_/.test(k)).map(([k, v]) => k + ': ' + v.t + ' (' + LV[lvOf(k)][1] + ')').join('\n')}`;
 }
 function withSources(text, refs = {}) {
   const used = [], ok = k => SRC[k] || refs[k];
@@ -1360,7 +1360,7 @@ const views = {
     $('#save').onclick = () => { store.set('giga_key', $('#gkey').value.trim()); store.set('giga_model', $('#gmodel').value); $('#msg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
     $('#savep').onclick = () => { const o = {}; $$('.price').forEach(i => { if (i.value) o[i.dataset.id] = +i.value; }); store.set('prices', o); $('#msg').innerHTML = '<div class="okbox">Цены сохранены ✔</div>'; window.scrollTo(0, 0); };
     if ($('#unlike')) $('#unlike').onclick = () => { store.set('nolike', []); views.settings(); };
-    $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); location.hash = '#/'; } };
+    $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); syncMine(); location.hash = '#/'; } };
   }
 };
 
