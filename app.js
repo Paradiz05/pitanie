@@ -362,24 +362,26 @@ const srcTag = (k, w) => SRC[k] ? `${lvSpan(lvOf(k, w))} ${srcLink(k)} ${flagBtn
 const ISSUES = 'https://github.com/Paradiz05/pitanie/issues/new', cut = (t, n) => Array.from(t).slice(0, n).join('');
 function openFlag(txt) {
   const d = document.createElement('dialog'); d.className = 'dlg';
-  d.innerHTML = `<h2>⚑ Совет неточный?</h2><div class="hint small">${esc(txt)}</div>
+  d.innerHTML = `<h2>⚑ Совет неточный?</h2><label>Текст совета (уберите личные данные, если они есть)<textarea id="flt">${esc(txt)}</textarea></label>
     <label>Что не так? Если знаете - дайте ссылку на источник.<textarea id="flc" placeholder="Например: в рекомендации 2025 года норма другая"></textarea></label>
     <div class="row"><button class="btn" id="flgh">Отправить разработчику</button><button class="btn gray" id="flsh">📤 Поделиться</button></div>
-    <p class="small muted">«Отправить разработчику» откроет GitHub (нужен бесплатный аккаунт). Данные анкеты не отправляются. Можно и просто переслать текст через «Поделиться».</p>
+    <p class="small muted">«Отправить разработчику» откроет GitHub (нужен бесплатный аккаунт). Отправляется только текст из окна выше: проверьте, нет ли в нём названия вашей болезни или других личных данных. Можно и просто переслать текст через «Поделиться».</p>
     <button class="btn gray block" id="flx">Закрыть</button>`;
   document.body.appendChild(d); d.showModal ? d.showModal() : d.setAttribute('open', '');
   const close = () => { d.close && d.close(); d.remove(); };
-  const body = () => `Совет:\n> ${txt.replace(/\n/g, '\n> ')}\n\nЧто не так:\n${$('#flc').value.trim() || '-'}\n\nСтраница: ${location.hash || '#/'}`;
-  const keep = () => { const f = store.get('flags', []); f.push({d: isoDay(), txt, c: $('#flc').value.trim()}); store.set('flags', f.slice(-50)); };
-  $('#flgh').onclick = () => { keep(); window.open(`${ISSUES}?title=${encodeURIComponent('Неточный совет: ' + cut(txt, 70))}&body=${encodeURIComponent(cut(body(), 6000))}`, '_blank', 'noopener'); close(); };
+  const body = () => `Совет:\n> ${$('#flt').value.trim().replace(/\n/g, '\n> ')}\n\nЧто не так:\n${$('#flc').value.trim() || '-'}\n\nСтраница: ${location.hash || '#/'}`;
+  const keep = () => { const f = store.get('flags', []); f.push({d: isoDay(), txt: $('#flt').value.trim(), c: $('#flc').value.trim()}); store.set('flags', f.slice(-50)); };
+  $('#flgh').onclick = () => { keep(); window.open(`${ISSUES}?title=${encodeURIComponent('Неточный совет: ' + cut($('#flt').value.trim(), 70))}&body=${encodeURIComponent(cut(body(), 6000))}`, '_blank', 'noopener'); close(); };
   $('#flsh').onclick = () => { keep(); shareText('Неточный совет в ЕдаЛечит', body()); close(); };
   $('#flx').onclick = close; d.addEventListener('cancel', close);
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-flag]'); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  const box = b.closest('li, .why, .tip, .okbox, .warn, .lcard, .msg, .card, p, details, section') || b.parentElement;
-  openFlag(box.innerText.replace(/⚑/g, '').replace(/(?:🟢|🟡|🔵|🟠|⚪) (сильные доказательства|клиническая рекомендация|одно крупное исследование|справочник|мало данных|ваш материал)/gu, '').replace(/\s+\n/g, '\n').trim().slice(0, 800).replace(/[\uD800-\uDBFF]$/, ''));
+  let box = b.closest('li, .why, .tip, .okbox, .warn, .lcard, .msg, .card, p, details, section') || b.parentElement;
+  const cl = box.cloneNode(true); if (cl.classList.contains('why')) cl.querySelectorAll(':scope > b').forEach(e => e.remove());
+  box = cl; document.body.appendChild(cl); const it = cl.innerText; cl.remove();
+  openFlag(it.replace(/⚑/g, '').replace(/(?:🟢|🟡|🔵|🟠|⚪) (сильные доказательства|клиническая рекомендация|одно крупное исследование|справочник|мало данных|ваш материал)/gu, '').replace(/\s+\n/g, '\n').trim().slice(0, 800).replace(/[\uD800-\uDBFF]$/, ''));
 });
 const MINE_KIND = {gl: 'Клиническая рекомендация', art: 'Научная статья', doc: 'Рекомендация моего врача', other: 'Другое'};
 const mineAll = () => store.get('mine', []);
