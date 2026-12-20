@@ -384,7 +384,7 @@ document.addEventListener('click', e => {
   openFlag(it.replace(/⚑/g, '').replace(/(?:🟢|🟡|🔵|🟠|⚪) (сильные доказательства|клиническая рекомендация|одно крупное исследование|справочник|мало данных|ваш материал)/gu, '').replace(/\s+\n/g, '\n').trim().slice(0, 800).replace(/[\uD800-\uDBFF]$/, ''));
 });
 const MINE_KIND = {gl: 'Клиническая рекомендация', art: 'Научная статья', doc: 'Рекомендация моего врача', other: 'Другое'};
-const mineAll = () => store.get('mine', []);
+const mineAll = () => store.get('mine', []), MINE_MAX = 150000;
 function syncMine() {
   Object.keys(SRC).filter(k => /^my_/.test(k)).forEach(k => delete SRC[k]);
   mineAll().forEach(m => { SRC['my_' + m.id] = {t: 'Ваш материал: ' + m.t + ' (' + MINE_KIND[m.kind] + ')', u: m.u || '#/mine'}; });
@@ -409,7 +409,9 @@ function pdfText(file, onp) {
   return pdfP.then(async () => {
     const lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
     const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false}).promise, out = [];
-    for (let i = 1; i <= Math.min(doc.numPages, 200); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out.push(tc.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('')); onp && onp(r0(i / doc.numPages * 100)); }
+    const pages = Math.min(doc.numPages, 200);
+    for (let i = 1; i <= pages; i++) { const tc = await (await doc.getPage(i)).getTextContent(); out.push(tc.items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join('')); onp && onp(r0(i / pages * 100)); }
+    if (doc.numPages > pages) out.push(`[Прочитаны первые ${pages} страниц из ${doc.numPages}]`);
     return out.join('\n\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   });
 }
@@ -1331,14 +1333,15 @@ const views = {
       $('#mmsg').innerHTML = '<div class="spinner"></div><p class="small muted center" id="mpr">Читаю файл...</p>';
       try {
         const t = /pdf$/i.test(f.name) || f.type === 'application/pdf' ? await pdfText(f, n => { const e = $('#mpr'); if (e) e.textContent = 'Читаю PDF: ' + n + '%'; }) : await f.text();
-        $('#mx').value = t; $('#mmsg').innerHTML = t.length > 50 ? `<div class="okbox">Прочитано ${t.length.toLocaleString('ru-RU')} знаков. Проверьте текст и нажмите «Сохранить».</div>` : '<div class="tip">В файле почти нет текста. Если это скан, скопируйте текст вручную.</div>';
+        $('#mx').value = t; $('#mmsg').innerHTML = t.length > 50 ? `<div class="okbox">Прочитано ${t.length.toLocaleString('ru-RU')} знаков. Проверьте текст и нажмите «Сохранить».</div>${/\[Прочитаны первые \d+ страниц/.test(t) ? '<div class="tip">PDF больше 200 страниц: прочитаны только первые 200. Остальное добавьте отдельным материалом.</div>' : ''}${t.length > MINE_MAX ? `<div class="tip">Текст длиннее ${MINE_MAX.toLocaleString('ru-RU')} знаков: сохранится только начало. Разделите документ на несколько материалов.</div>` : ''}` : '<div class="tip">В файле почти нет текста. Если это скан, скопируйте текст вручную.</div>';
       } catch (e) { $('#mmsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
     };
     $('#msave').onclick = () => {
       const t = $('#mt').value.trim(), txt = $('#mx').value.trim(), u = $('#mu').value.trim();
       if (!t || txt.length < 20) { $('#mmsg').innerHTML = '<div class="tip">Укажите название и вставьте текст (хотя бы пару предложений).</div>'; return; }
+      if (txt.length > MINE_MAX && !confirm(`Текст длиннее ${MINE_MAX.toLocaleString('ru-RU')} знаков. Сохранить только начало? Остальное можно добавить отдельным материалом.`)) return;
       if (u && !/^https?:\/\//i.test(u)) { $('#mmsg').innerHTML = '<div class="tip">Ссылка должна начинаться с https://</div>'; return; }
-      const list = mineAll(); list.push({id: Date.now().toString(36), t, kind: $('#mk').value, u, txt: txt.slice(0, 150000), on: true, d: isoDay()});
+      const list = mineAll(); list.push({id: Date.now().toString(36), t, kind: $('#mk').value, u, txt: txt.slice(0, MINE_MAX), on: true, d: isoDay()});
       try { store.set('mine', list); } catch (e) { $('#mmsg').innerHTML = '<div class="warn">Не хватает места в памяти телефона. Удалите старые материалы или сократите текст.</div>'; return; }
       syncMine(); views.mine();
     };
