@@ -1480,8 +1480,10 @@ const views = {
       let o; try { o = JSON.parse(await f.text()); } catch { o = null; }
       if (!o || o.app !== 'edalechit' || !o.data || typeof o.data !== 'object') { $('#msg').innerHTML = '<div class="warn">Это не файл копии ЕдаЛечит.</div>'; return; }
       if (!confirm(`Восстановить копию от ${dateRu(o.date)}? Текущие данные на этом устройстве заменятся.`)) return;
-      const key = localStorage.getItem('giga_key'); localStorage.clear(); if (key) localStorage.setItem('giga_key', key);
-      Object.entries(o.data).forEach(([k, v]) => typeof v === 'string' && localStorage.setItem(k, v));
+      const old = Object.fromEntries(Object.keys(localStorage).map(k => [k, localStorage.getItem(k)]));
+      const put = d => { localStorage.clear(); Object.entries(d).forEach(([k, v]) => typeof v === 'string' && localStorage.setItem(k, v)); };
+      const nd = Object.fromEntries(Object.entries(o.data).filter(([k]) => k !== 'giga_key')); if (old.giga_key) nd.giga_key = old.giga_key;
+      try { put(nd); } catch (err) { put(old); $('#msg').innerHTML = '<div class="warn">Не хватило места в браузере: копия не восстановлена, ваши данные остались как были.</div>'; return; }
       syncMine(); location.hash = '#/'; location.reload();
     };
     $('#labsOn').onchange = e => store.set('labsOff', !e.target.checked);
