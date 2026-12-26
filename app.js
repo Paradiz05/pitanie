@@ -158,7 +158,7 @@ function labelCheck(text, p) {
   const lvl = (v, lo, hi) => v > hi ? 'no' : v <= lo ? 'ok' : 'lim', word = {no: 'много', lim: 'средне', ok: 'мало'};
   const nums = [[salt, 'Соль', 0.3, 1.5, cs => cs.some(c => cond[c]?.na)], [sug, 'Сахар', 5, 22.5, cs => cs.some(c => ['t1dm', 't2dm', 'prediabetes', 'hypertg'].includes(c))],
     [fat, 'Жиры', 3, 17.5, () => false], [sat, 'Насыщенные жиры', 1.5, 5, cs => cs.some(c => ['dyslipidemia', 'ihd', 'hypertg'].includes(c))]];
-  const perServ = /порци/.test(t) && !/100\s*(?:г|мл)/.test(t);
+  const perServ = /порци/.test(t) && !/100\s*-?\s*(?:г|мл)/.test(t);
   if (perServ && nums.some(x => x[0] != null)) out.push(['lim', 'Цифры, похоже, указаны на порцию, а не на 100 г. Оценку «много / мало» не делаю - найдите на упаковке значения на 100 г.', 'nhs_labels']);
   nums.forEach(([v, n, lo, hi, imp]) => { if (v == null || perServ) return; const l = lvl(v, lo, hi); out.push([l, `${n}: ${String(v).replace('.', ',')} г на 100 г - ${word[l]}${l !== 'ok' && imp(p.conds) ? '. При ваших болезнях это особенно важно' : ''}.`, 'nhs_labels']); });
   if (sug == null && has(['t1dm', 't2dm', 'prediabetes']) && new RegExp(NW + 'сахар(?!озамен)' + NE + '|глюкоз|фруктоз|декстроз|паток|сироп|мальтодекстрин|инвертн').test(comp)) out.push(['lim', 'В составе есть сахар или сиропы. При диабете выбирайте продукты без добавленного сахара.', 'ada26']);
