@@ -974,20 +974,22 @@ const views = {
   recipes() {
     setTab('recipes');
     const p = profile(), R = rules(p), ck = cityK(p.city), q = store.get('rq', {t: '', mine: true, s: ''});
+    let shown = 12;
     const render = () => {
       const s = q.s.toLowerCase();
       const list = DISHES.filter(d => (!q.t || d.t === q.t) && (!q.mine || !dishBlock(d, R)) && (!s || (d.n + ' ' + d.ing.map(([id]) => food[id].n).join(' ')).toLowerCase().includes(s)));
-      $('#list').innerHTML = list.length ? list.map(d => { const n = nutr(d); return `<a class="card" href="#/r/${d.id}"><div class="t">${esc(d.n)}</div><div class="s">${TYPE[d.t]} · ${COOK[d.c][0]} · ~${cookTime(d)} мин · ${r0(n.kcal)} ккал · ${rub(d.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g / 1000, 0))}</div>${d.soft ? '<span class="badge d1">щадящее</span>' : ''}</a>`; }).join('') : '<p class="muted">Ничего не нашлось.</p>';
+      $('#list').innerHTML = list.length ? list.slice(0, shown).map(d => { const n = nutr(d); return `<a class="card" href="#/r/${d.id}"><div class="t">${esc(d.n)}</div><div class="s">${TYPE[d.t]} · ${COOK[d.c][0]} · ~${cookTime(d)} мин · ${r0(n.kcal)} ккал · ${rub(d.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g / 1000, 0))}</div>${d.soft ? '<span class="badge d1">щадящее</span>' : ''}</a>`; }).join('') : '<p class="muted">Ничего не нашлось.</p>';
       $('#cnt').textContent = list.length + ' блюд';
+      if (list.length > shown) { $('#list').insertAdjacentHTML('beforeend', `<button class="btn gray block" id="rmore">Показать ещё (${list.length - shown})</button>`); $('#rmore').onclick = () => { shown += 12; render(); }; }
     };
     app.innerHTML = `<h1>Рецепты</h1><p class="muted">Готовые блюда с пошаговым приготовлением. Все рецепты халяль.</p>
       <input type="search" id="s" placeholder="Поиск: курица, гречка, суп..." value="${esc(q.s)}">
       <div class="chips">${[['', 'Все'], ['b', 'Завтраки'], ['soup', 'Супы'], ['m', 'Основные'], ['s', 'Перекусы']].map(([k, v]) => `<button class="chip ${q.t === k ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}</div>
       <label class="chk"><input type="checkbox" id="mine" ${q.mine ? 'checked' : ''}> Только подходящие мне (по анкете)</label>
       <div class="muted small" id="cnt"></div><div id="list"></div>`;
-    $('#s').oninput = e => { q.s = e.target.value; store.set('rq', q); render(); };
-    $('#mine').onchange = e => { q.mine = e.target.checked; store.set('rq', q); render(); };
-    $$('.chip').forEach(b => b.onclick = () => { q.t = b.dataset.t; store.set('rq', q); $$('.chip').forEach(x => x.classList.toggle('on', x === b)); render(); });
+    $('#s').oninput = e => { q.s = e.target.value; store.set('rq', q); shown = 12; render(); };
+    $('#mine').onchange = e => { q.mine = e.target.checked; store.set('rq', q); shown = 12; render(); };
+    $$('.chip').forEach(b => b.onclick = () => { q.t = b.dataset.t; shown = 12; store.set('rq', q); $$('.chip').forEach(x => x.classList.toggle('on', x === b)); render(); });
     render();
   },
 
@@ -1076,7 +1078,7 @@ const views = {
 
   help() {
     setTab('help');
-    const step = (n, title, items, link) => `<div class="step"><div class="h"><span class="n">${n}</span>${title}</div><ol>${items.map(i => `<li>${i}</li>`).join('')}</ol>${link ? `<a class="btn gray sm" href="${link[0]}">${link[1]}</a>` : ''}</div>`;
+    const step = (n, title, items, link) => `<details class="step hstep"><summary class="h"><span class="n">${n}</span>${title}</summary><ol>${items.map(i => `<li>${i}</li>`).join('')}</ol>${link ? `<a class="btn gray sm" href="${link[0]}">${link[1]}</a>` : ''}</details>`;
     app.innerHTML = `<h1>📖 Инструкция</h1>
       <p>${APP_NAME} помогает питаться правильно с учётом ваших болезней, аллергий, бюджета и цен в вашем городе. Всё бесплатно. Пройдите эти шаги один раз - дальше приложение будет подсказывать само.</p>
       <div class="tip">Коротко: <b>1)</b> расскажите о себе → <b>2)</b> проверьте анкету → <b>3)</b> выберите, как удобно питаться → <b>4)</b> откройте меню и список покупок → <b>5)</b> готовьте по рецептам → <b>6)</b> спрашивайте ИИ.</div>
@@ -1125,7 +1127,7 @@ const views = {
     const p = profile(), R = rules(p), names = p.conds.map(id => cond[id] && cond[id].n).filter(Boolean);
     const alg = p.allergies.map(id => (window.ALLERGENS.find(a => a[0] === id) || [])[1]).filter(Boolean);
     const all = FOODS.map(f => [f, foodVerdict(f, p, R)]), ic = {no: '⛔', lim: '⚠️', ok: '✅'};
-    let fl = '';
+    let fl = '', shown = 20;
     app.innerHTML = `<h1>✅ Можно или нельзя?</h1>
       <p class="muted small">${names.length || alg.length ? 'Проверка по анкете: ' + esc(names.concat(alg).join(', ')) + '.' : 'В анкете нет болезней и аллергий - проверка общая. <a href="#/profile">Заполнить анкету</a>'}</p>
       <input type="search" id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
@@ -1134,10 +1136,11 @@ const views = {
       <div class="tip">Нет нужного продукта или блюда? Спросите <a href="#/ai">ИИ-помощника</a>, например: «Можно ли мне виноград?»</div>${DISCLAIMER}`;
     const draw = () => {
       const s = $('#cq').value.trim().toLowerCase(), l = all.filter(([f, v]) => (!fl || v[0] === fl) && (!s || f.n.toLowerCase().includes(s)));
-      $('#cl').innerHTML = l.length ? l.map(([f, v]) => `<div class="vf ${v[0]}"><b>${ic[v[0]]} ${esc(f.n)}</b><div class="s">${esc(v[1])}</div></div>`).join('') : '<p class="muted">Ничего не нашлось.</p>';
+      $('#cl').innerHTML = l.length ? l.slice(0, shown).map(([f, v]) => `<div class="vf ${v[0]}"><b>${ic[v[0]]} ${esc(f.n)}</b><div class="s">${esc(v[1])}</div></div>`).join('') : '<p class="muted">Ничего не нашлось.</p>';
+      if (l.length > shown) { $('#cl').insertAdjacentHTML('beforeend', `<button class="btn gray block" id="cmore">Показать ещё (${l.length - shown})</button>`); $('#cmore').onclick = () => { shown += 40; draw(); }; }
     };
-    $('#cq').oninput = draw;
-    $$('input[name=cf]').forEach(r => r.onchange = () => { fl = r.value; draw(); });
+    $('#cq').oninput = () => { shown = 20; draw(); };
+    $$('input[name=cf]').forEach(r => r.onchange = () => { fl = r.value; shown = 20; draw(); });
     draw();
   },
 
