@@ -165,6 +165,7 @@ function labelCheck(text, p) {
   if ((p.meds || []).some(m => ['statin_g', 'ccb'].includes(m)) && /грейпфрут/.test(comp)) out.push(['no', 'Есть грейпфрут - он не сочетается с вашими лекарствами (статины или лекарства от давления).', 'fda_grapefruit']);
   return out;
 }
+const mstGet = () => { const m = store.get('mst', null); return m && Number.isInteger(+m.score) && +m.score >= 0 && +m.score <= 5 && /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? {date: m.date, score: +m.score} : null; };
 function labFlags(p) {
   if (store.get('labsOff', false)) return [];
   const last = {}, since = addDays(isoDay(), -365);
@@ -339,7 +340,7 @@ function profileText(p) {
   if (+p.budget) parts.push('Бюджет на питание: ' + p.budget + ' руб. в ' + PER[p.per][0] + ' на ' + (p.people || 1) + ' чел.');
   if (filled(p) && waterInfo(p)) parts.push('Вода: ' + waterInfo(p).t + ' ' + waterInfo(p).src.map(k => '[src:' + k + ']').join(' '));
   if (filled(p)) parts.push('Суточные нормы витаминов и минералов (NIH ODS) [src:ods]: ' + nutrList(p).map(x => x.n + ' ' + x.v).join('; '));
-  const ms = store.get('mst', null); if (ms) parts.push(`Проверка на недоедание (тест MST) от ${dateRu(ms.date)}: ${ms.score} из 5 - ${ms.score >= 2 ? 'есть риск недоедания' : 'риска нет'} [src:mst]`);
+  const ms = mstGet(); if (ms) parts.push(`Проверка на недоедание (тест MST) от ${dateRu(ms.date)}: ${ms.score} из 5 - ${ms.score >= 2 ? 'есть риск недоедания' : 'риска нет'} [src:mst]`);
   const lf = labFlags(p); if (lf.length) parts.push('Меню учитывает последние анализы: ' + lf.map(f => f.txt + ' [src:' + f.src + ']').join('; '));
   if (medsText(p)) parts.push('Принимает лекарства (учитывай сочетание с едой):\n' + medsText(p));
   if (diaryText()) parts.push('Дневник самоконтроля за 14 дней: ' + diaryText());
@@ -795,7 +796,7 @@ const views = {
         ${ok ? '<a href="#/talk"><span>🎤</span><div><b>Рассказать о себе заново</b><small>если что-то изменилось</small></div></a>' : ''}
         <a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a>
         <a href="#/label"><span>📷</span><div><b>Проверка этикетки</b><small>фото состава: аллергены, соль, сахар, жиры</small></div></a>
-        <a href="#/mst"><span>⚖️</span><div><b>Проверка на недоедание</b><small>${(m => m ? `ваш результат: ${m.score >= 2 ? 'есть риск' : 'риска нет'}` : '2 вопроса: нет ли риска истощения')(store.get('mst', null))}</small></div></a>
+        <a href="#/mst"><span>⚖️</span><div><b>Проверка на недоедание</b><small>${(m => m ? `ваш результат: ${m.score >= 2 ? 'есть риск' : 'риска нет'}` : '2 вопроса: нет ли риска истощения')(mstGet())}</small></div></a>
         <a href="#/mine"><span>📂</span><div><b>Мои материалы</b><small>ваши статьи и методички - ИИ их учтёт</small></div></a>
         <a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a>
         <a href="#/help"><span>📖</span><div><b>Инструкция</b><small>пошагово и простыми словами</small></div></a>
@@ -1305,7 +1306,7 @@ const views = {
       <h3>Дневник за 30 дней</h3>${st.r.length ? `<p>${esc(diaryText(30))}.</p>
         ${last.length ? `<table><tr><th>Дата</th><th>Вес</th><th>АД</th><th>Пульс</th><th>Сахар</th></tr>${last.map(([d, e]) => `<tr><td>${dateRu(d)}</td><td>${e.kg ? fx1(e.kg) : ''}</td><td>${e.sys && e.dia ? e.sys + '/' + e.dia : ''}</td><td>${e.pul || ''}</td><td>${e.glu ? fx1(e.glu) + (e.gluT === 'fast' ? ' натощак' : e.gluT === 'after' ? ' после еды' : '') : ''}</td></tr>`).join('')}</table>` : ''}
         ${st.r.filter(([, e]) => e.note).slice(-5).map(([d, e]) => `<p class="small"><b>${dateRu(d)}:</b> ${esc(e.note)}</p>`).join('')}` : '<p class="muted">Записей нет.</p>'}
-      ${(ms => ms ? `<p><b>Проверка на недоедание (MST)</b> от ${dateRu(ms.date)}: ${ms.score} из 5 - ${ms.score >= 2 ? 'есть риск недоедания' : 'риска нет'}.</p>` : '')(store.get('mst', null))}
+      ${(ms => ms ? `<p><b>Проверка на недоедание (MST)</b> от ${dateRu(ms.date)}: ${ms.score} из 5 - ${ms.score >= 2 ? 'есть риск недоедания' : 'риска нет'}.</p>` : '')(mstGet())}
       <h3>Последние анализы</h3>${rec ? `<p class="small">${dateRu(rec.date)}${rec.lab ? ', ' + esc(rec.lab) : ''}</p><table><tr><th>Показатель</th><th>Значение</th><th>Норма</th><th>Было</th></tr>${rec.items.map(it => { const e = labEval(it, p), pr = labPrev(rec, it); return `<tr><td>${esc(labName(it))}</td><td>${ST[e.st][0]} ${esc(it.v)} ${esc(it.u || '')}${e.crit ? ' ⚠️' : ''}</td><td class="small">${esc(e.range.replace(/^[^:]+: /, ''))}</td><td class="small">${pr ? esc(pr.it.v) + ' (' + dateRu(pr.r.date) + ')' : ''}</td></tr>`; }).join('')}</table>` : '<p class="muted">Анализов нет.</p>'}
       ${menu ? `<h3>Пример меню на день</h3><ul class="plain">${menu}</ul>` : ''}
       <h3>Вопросы к врачу</h3><textarea id="rq" class="noprint" placeholder="Что хотите спросить у врача">${esc(store.get('repq', ''))}</textarea><div class="printonly" id="rqp">${esc(store.get('repq', '')).replace(/\n/g, '<br>') || '<br><br><br>'}</div>
@@ -1429,7 +1430,7 @@ const views = {
 
   mst() {
     setTab('');
-    const m = store.get('mst', null), radio = (n, opts) => opts.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('');
+    const m = mstGet(), radio = (n, opts) => opts.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('');
     const res = m => m.score >= 2 ? `<div class="warn"><b>Есть риск недоедания</b> (баллов: ${m.score} из 5, проверка от ${dateRu(m.date)}). Покажите результат врачу или диетологу: он оценит питание подробнее и при необходимости назначит лечебное питание.</div>
       <ul class="plain"><li>Ешьте чаще: 3 основных приёма и 2-3 перекуса.</li><li>Делайте еду сытнее: добавляйте в каши и супы масло, молоко, сыр, яйцо, если врач не ограничил.</li><li>В каждый приём пищи - белковый продукт: мясо, рыба, яйца, творог, бобовые.</li><li>Взвешивайтесь раз в неделю и записывайте вес в <a href="#/diary">дневник</a>.</li></ul><p class="src">— ${srcTag('geri_espen')}</p>`
       : `<div class="okbox"><b>Риска недоедания нет</b> (баллов: ${m.score} из 5, проверка от ${dateRu(m.date)}). Повторите проверку, если начнёте худеть без причины или пропадёт аппетит.</div>`;
