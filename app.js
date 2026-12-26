@@ -134,8 +134,24 @@ function rules(p) {
   p.allergies.forEach(a => a === 'lactose_a' ? ex.add('lactose') : exA.add(a));
   const lim = {};
   cs.forEach(c => Object.entries(c.lim || {}).forEach(([t, n]) => { lim[t] = Math.min(lim[t] ?? 99, n); }));
+  const labs = labFlags(p), labEx = new Set(labs.flatMap(f => f.ex || [])), pref = new Set(cs.flatMap(c => c.pref || []));
+  labs.forEach(f => { labEx.forEach(t => ex.add(t)); Object.entries(f.lim || {}).forEach(([t, n]) => { lim[t] = Math.min(lim[t] ?? 99, n); }); (f.pref || []).forEach(t => pref.add(t)); });
   Object.keys(lim).forEach(t => { if (lim[t] === 0) ex.add(t); });
-  return {ex, exA, lim, pref: new Set(cs.flatMap(c => c.pref || [])), soft: cs.some(c => c.soft), noFry: cs.some(c => c.noFry), noRaw: cs.some(c => c.noRaw)};
+  return {ex, exA, lim, labs, labEx, pref, soft: cs.some(c => c.soft), noFry: cs.some(c => c.noFry), noRaw: cs.some(c => c.noRaw)};
+}
+function labFlags(p) {
+  if (store.get('labsOff', false)) return [];
+  const last = {}, since = addDays(isoDay(), -365);
+  labRecs().forEach(rec => rec.date >= since && (rec.items || []).forEach(it => { if (it.t && !last[it.t] && num(it.v) != null) last[it.t] = [it, rec.date]; }));
+  const st = id => last[id] ? labEval(last[id][0], p).st : '', has = ids => p.conds.some(c => ids.includes(c)), out = [];
+  const add = (ids, s, txt, r, src) => { const id = ids.find(i => st(i) === s); if (id) out.push(Object.assign({id, date: last[id][1], txt, src}, r)); };
+  add(['k'], 'hi', 'калий выше нормы - продукты с большим калием в меню не включаем', {ex: ['high_potassium']}, 'kdoqi20');
+  add(['phos'], 'hi', 'фосфор выше нормы - продукты с большим фосфором в меню не включаем', {ex: ['high_phosphorus']}, 'kdoqi20');
+  if (!has(['t1dm', 't2dm', 'prediabetes'])) add(['hba1c', 'glu'], 'hi', 'сахар выше нормы - меньше быстрых углеводов, как при предиабете', {lim: cond.prediabetes.lim}, 'ada26');
+  if (!has(['dyslipidemia'])) add(['ldl', 'chol'], 'hi', 'холестерин выше нормы - реже насыщенные жиры и красное мясо', {lim: cond.dyslipidemia.lim}, 'esc_lip');
+  if (!has(['hypertg'])) add(['tg'], 'hi', 'триглицериды выше нормы - реже сладкое, белая мука и насыщенные жиры', {lim: cond.hypertg.lim}, 'esc_lip');
+  if (!has(['ida'])) add(['ferr', 'hb'], 'lo', 'железо или гемоглобин ниже нормы - чаще блюда с железом (мясо, печень, бобовые); причину выясняет врач', {pref: ['iron', 'red_meat', 'legume']}, 'iron');
+  return out;
 }
 function dishBlock(d, R) {
   for (const [id] of d.ing) { const f = food[id]; if ((f.a || []).some(x => R.exA.has(x))) return f.n + ' - аллерген/непереносимость'; }
@@ -168,7 +184,7 @@ function planDays(p, nDays, seed, costW) {
   const nolike = new Set(store.get('nolike', []));
   Object.keys(pool).forEach(t => { const f = pool[t].filter(d => !nolike.has(d.id)); if (f.length || t === 'soup' || t === 's') pool[t] = f; });
   if (!pool.soup.length) pool.soup = pool.m;
-  const notes = [], overTags = new Set();
+  const notes = R.labs.map(f => `🧪 По анализу от ${dateRu(f.date)}: ${f.txt}. Покажите анализ врачу.`), overTags = new Set();
   let slots = SLOTS[nMeals].map(([t, share], i) => [t, share, SLOT_NAME(i, nMeals)]);
   if (!pool.s.length) { slots = slots.filter(x => x[0] !== 's'); const sum = slots.reduce((a, x) => a + x[1], 0); slots = slots.map(([t, sh, nm]) => [t, sh / sum, nm]); notes.push('Подходящих перекусов при ваших ограничениях нет. Разделите завтрак, обед и ужин на ' + nMeals + ' небольших приёмов.'); }
   if (!pool.b.length || !pool.m.length) return {error: 'Слишком много ограничений - не нашлось подходящих блюд для всех приёмов пищи. Проверьте анкету или обратитесь к диетологу.'};
@@ -297,6 +313,7 @@ function profileText(p) {
   if (+p.budget) parts.push('Бюджет на питание: ' + p.budget + ' руб. в ' + PER[p.per][0] + ' на ' + (p.people || 1) + ' чел.');
   if (filled(p) && waterInfo(p)) parts.push('Вода: ' + waterInfo(p).t + ' ' + waterInfo(p).src.map(k => '[src:' + k + ']').join(' '));
   if (filled(p)) parts.push('Суточные нормы витаминов и минералов (NIH ODS) [src:ods]: ' + nutrList(p).map(x => x.n + ' ' + x.v).join('; '));
+  const lf = labFlags(p); if (lf.length) parts.push('Меню учитывает последние анализы: ' + lf.map(f => f.txt + ' [src:' + f.src + ']').join('; '));
   if (medsText(p)) parts.push('Принимает лекарства (учитывай сочетание с едой):\n' + medsText(p));
   if (diaryText()) parts.push('Дневник самоконтроля за 14 дней: ' + diaryText());
   if (p.story) parts.push('Жалобы своими словами: ' + p.story);
@@ -566,11 +583,11 @@ function waterInfo(p) {
 const TAGL = {sugar: 'сахар', high_gi: 'быстрые углеводы', refined: 'рафинированный продукт', saturated: 'насыщенные жиры', fatty: 'жирный продукт', red_meat: 'красное мясо', high_purine: 'много пуринов', purine_mod: 'есть пурины', high_potassium: 'много калия', high_phosphorus: 'много фосфора', high_sodium: 'много соли', high_oxalate: 'много оксалатов', high_fodmap: 'может вызывать вздутие (FODMAP)', coarse: 'грубая клетчатка', gas: 'вызывает газы', acid: 'кислый продукт', vitK: 'много витамина K', vitA_high: 'очень много витамина A', organ: 'субпродукты', caffeine: 'кофеин', lactose: 'лактоза', starchy: 'крахмалистый продукт', fermented: 'ферментированный продукт'};
 function foodVerdict(f, p, R) {
   const cs = p.conds.map(id => cond[id]).filter(Boolean), t = f.t || [];
-  const who = x => cs.filter(c => (c.ex || []).includes(x) || (c.lim && c.lim[x] != null)).map(c => c.n.toLowerCase()).join(', ');
+  const who = x => cs.filter(c => (c.ex || []).includes(x) || (c.lim && c.lim[x] != null)).map(c => c.n.toLowerCase()).concat(R.labs.filter(f => (f.ex || []).includes(x) || (f.lim && f.lim[x] != null)).map(f => 'анализ: ' + f.txt.split(' - ')[0])).join(', ');
   const alg = (f.a || []).filter(a => R.exA.has(a));
   if (alg.length) return ['no', 'Нельзя: аллергия или непереносимость из анкеты (' + alg.map(a => (window.ALLERGENS.find(x => x[0] === a) || [a, a])[1].toLowerCase()).join(', ') + ').'];
   const kid = p.conds.some(c => ['ckd35', 'dialysis'].includes(c));
-  const ex = t.filter(x => R.ex.has(x) && !(kid && (x === 'high_potassium' || x === 'high_phosphorus')));
+  const ex = t.filter(x => R.ex.has(x) && !(kid && (x === 'high_potassium' || x === 'high_phosphorus') && !R.labEx.has(x)));
   if (ex.length) return ['no', 'Лучше исключить: ' + ex.map(x => (TAGL[x] || x) + (who(x) ? ' (при: ' + who(x) + ')' : x === 'lactose' ? ' (непереносимость лактозы)' : '')).join('; ') + '.'];
   const out = [];
   const lims = t.filter(x => R.lim[x] != null);
@@ -1361,10 +1378,12 @@ const views = {
       <h2>Свои цены (₽ за кг)</h2><p class="muted small">Если в вашем магазине цена другая - впишите её (для Москвы, город пересчитается автоматически). Пусто - по умолчанию.</p>
       <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
       <h2>Убранные блюда</h2>${(() => { const nl = store.get('nolike', []).map(id => DISHES.find(d => d.id === id)).filter(Boolean); return nl.length ? `<p class="muted small">Этих блюд нет в меню: ${nl.map(d => esc(d.n)).join(', ')}.</p><button class="btn gray block" id="unlike">Вернуть все блюда в меню</button>` : '<p class="muted small">Пока нет. В меню нажмите 👎 рядом с блюдом, которое не нравится.</p>'; })()}
+      <h2>Анализы и меню</h2><label class="chk"><input type="checkbox" id="labsOn" ${store.get('labsOff', false) ? '' : 'checked'}> Учитывать анализы за последний год в меню и в «Можно или нельзя?»</label>
       <h2>Данные</h2><button class="btn gray block" id="wipe">Удалить все мои данные</button>
       <p class="muted small">Все данные хранятся только на вашем телефоне. В ИИ (GigaChat) отправляются вопрос, анкета и ваш рассказ - не пишите в них имя, фамилию и другие личные данные.</p>`;
     $('#save').onclick = () => { store.set('giga_key', $('#gkey').value.trim()); store.set('giga_model', $('#gmodel').value); $('#msg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
     $('#savep').onclick = () => { const o = {}; $$('.price').forEach(i => { if (i.value) o[i.dataset.id] = +i.value; }); store.set('prices', o); $('#msg').innerHTML = '<div class="okbox">Цены сохранены ✔</div>'; window.scrollTo(0, 0); };
+    $('#labsOn').onchange = e => store.set('labsOff', !e.target.checked);
     if ($('#unlike')) $('#unlike').onclick = () => { store.set('nolike', []); views.settings(); };
     $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); syncMine(); location.hash = '#/'; } };
   }
