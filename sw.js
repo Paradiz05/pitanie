@@ -1,4 +1,4 @@
-const CACHE = 'pitanie-v16';
+const CACHE = 'pitanie-v17';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'data/foods.js', 'data/dishes.js', 'data/cities.js', 'data/sources.js', 'data/conditions.js', 'data/ready.js', 'data/labs.js', 'data/meds.js', 'data/school.js', 'data/healthy.js', 'icons/logo.svg', 'manifest.json', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
