@@ -1405,10 +1405,27 @@ const views = {
       <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
       <h2>Убранные блюда</h2>${(() => { const nl = store.get('nolike', []).map(id => DISHES.find(d => d.id === id)).filter(Boolean); return nl.length ? `<p class="muted small">Этих блюд нет в меню: ${nl.map(d => esc(d.n)).join(', ')}.</p><button class="btn gray block" id="unlike">Вернуть все блюда в меню</button>` : '<p class="muted small">Пока нет. В меню нажмите 👎 рядом с блюдом, которое не нравится.</p>'; })()}
       <h2>Анализы и меню</h2><label class="chk"><input type="checkbox" id="labsOn" ${store.get('labsOff', false) ? '' : 'checked'}> Учитывать анализы за последний год в меню и в «Можно или нельзя?»</label>
-      <h2>Данные</h2><button class="btn gray block" id="wipe">Удалить все мои данные</button>
+      <h2>Данные</h2><p class="muted small">Сохраните копию анкеты, дневника, анализов и материалов в файл - пригодится, если смените телефон или очистите браузер. Ключ GigaChat в копию не попадает.</p>
+      <button class="btn block" id="bsave">💾 Сохранить копию в файл</button><label class="btn gray block">📂 Восстановить из файла<input type="file" id="bload" accept=".json,application/json" hidden></label>
+      <button class="btn gray block" id="wipe">Удалить все мои данные</button>
       <p class="muted small">Все данные хранятся только на вашем телефоне. В ИИ (GigaChat) отправляются вопрос, анкета и ваш рассказ - не пишите в них имя, фамилию и другие личные данные.</p>`;
     $('#save').onclick = () => { store.set('giga_key', $('#gkey').value.trim()); store.set('giga_model', $('#gmodel').value); $('#msg').innerHTML = '<div class="okbox">Сохранено ✔</div>'; };
     $('#savep').onclick = () => { const o = {}; $$('.price').forEach(i => { if (i.value) o[i.dataset.id] = +i.value; }); store.set('prices', o); $('#msg').innerHTML = '<div class="okbox">Цены сохранены ✔</div>'; window.scrollTo(0, 0); };
+    $('#bsave').onclick = () => {
+      const data = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== 'giga_key') data[k] = localStorage.getItem(k); }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({app: 'edalechit', v: 1, date: isoDay(), data})], {type: 'application/json'}));
+      a.download = `edalechit-${isoDay()}.json`; document.body.appendChild(a); a.click(); a.remove();
+      $('#msg').innerHTML = '<div class="okbox">Копия сохранена в «Загрузки» ✔</div>';
+    };
+    $('#bload').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      let o; try { o = JSON.parse(await f.text()); } catch { o = null; }
+      if (!o || o.app !== 'edalechit' || !o.data || typeof o.data !== 'object') { $('#msg').innerHTML = '<div class="warn">Это не файл копии ЕдаЛечит.</div>'; return; }
+      if (!confirm(`Восстановить копию от ${dateRu(o.date)}? Текущие данные на этом устройстве заменятся.`)) return;
+      const key = localStorage.getItem('giga_key'); localStorage.clear(); if (key) localStorage.setItem('giga_key', key);
+      Object.entries(o.data).forEach(([k, v]) => typeof v === 'string' && localStorage.setItem(k, v));
+      syncMine(); location.hash = '#/'; location.reload();
+    };
     $('#labsOn').onchange = e => store.set('labsOff', !e.target.checked);
     if ($('#unlike')) $('#unlike').onclick = () => { store.set('nolike', []); views.settings(); };
     $('#wipe').onclick = () => { if (confirm('Удалить анкету, историю ИИ и настройки?')) { localStorage.clear(); syncMine(); location.hash = '#/'; } };
