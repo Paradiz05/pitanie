@@ -573,7 +573,8 @@ function foodVerdict(f, p, R) {
   const ex = t.filter(x => R.ex.has(x) && !(kid && (x === 'high_potassium' || x === 'high_phosphorus')));
   if (ex.length) return ['no', 'Лучше исключить: ' + ex.map(x => (TAGL[x] || x) + (who(x) ? ' (при: ' + who(x) + ')' : x === 'lactose' ? ' (непереносимость лактозы)' : '')).join('; ') + '.'];
   const out = [];
-  t.filter(x => R.lim[x] != null).forEach(x => out.push(`${TAGL[x] || x} - не чаще ${R.lim[x]} раз в неделю (при: ${who(x)})`));
+  const lims = t.filter(x => R.lim[x] != null);
+  if (lims.length) { const x = lims.reduce((a, b) => R.lim[b] < R.lim[a] ? b : a); out.push(`${lims.map(y => TAGL[y] || y).join(', ')} - ${R.lim[x] ? `в меню не чаще ${R.lim[x]} раз в неделю` : 'в меню не включаем'} (при: ${who(x)})`); }
   if (kid && t.includes('high_potassium')) out.push('много калия - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу калия');
   if (kid && t.includes('high_phosphorus')) out.push('много фосфора - в автоматическое меню не включаем; можно ли и сколько, решает врач по анализу фосфора');
   (p.meds || []).map(id => MED[id]).filter(m => m && m.food && m.food.includes(f.id)).forEach(m => out.push(m.n.split(' (')[0] + ': ' + m.fm));
