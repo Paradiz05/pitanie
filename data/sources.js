@@ -75,6 +75,7 @@ window.SOURCES = {
   ods_d:      {t:'NIH ODS. Витамин D', u:'https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/'},
   lactose:    {t:'NIDDK. Питание при непереносимости лактозы', u:'https://www.niddk.nih.gov/health-information/digestive-diseases/lactose-intolerance/eating-diet-nutrition'},
   protage:    {t:'PROT-AGE 2013. Белок для пожилых', u:P(23867520)},
+  mst:        {t:'Ferguson 1999. Тест MST: проверка на риск недоедания', u:P(10378201)},
   geri_espen: {t:'ESPEN 2022. Питание и гидратация в гериатрии', u:P(35306388)},
   onco_espen: {t:'ESPEN 2021. Питание при онкологии', u:P(33946039)},
   surg_espen: {t:'ESPEN 2025. Питание в хирургии', u:P(40957230)},
