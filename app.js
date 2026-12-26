@@ -176,7 +176,7 @@ function labFlags(p) {
   const add = (ids, s, txt, r, src) => { const id = ids.find(i => st(i) === s); if (id) out.push(Object.assign({id, date: last[id][1], txt, src}, r)); };
   add(['k'], 'hi', 'калий выше нормы - продукты с большим калием в меню не включаем', {ex: ['high_potassium']}, 'kdoqi20');
   add(['phos'], 'hi', 'фосфор выше нормы - продукты с большим фосфором в меню не включаем', {ex: ['high_phosphorus']}, 'kdoqi20');
-  if (!has(['t1dm', 't2dm', 'prediabetes'])) add(['hba1c', 'glu'], 'hi', 'сахар выше нормы - меньше быстрых углеводов, как при предиабете', {lim: cond.prediabetes.lim}, 'ada26');
+  if (!has(['t1dm', 't2dm', 'prediabetes'])) add(['hba1c'], 'hi', 'гликированный гемоглобин выше нормы - меньше быстрых углеводов, как при предиабете', {lim: cond.prediabetes.lim}, 'ada26');
   if (!has(['dyslipidemia'])) add(['ldl', 'chol'], 'hi', 'холестерин выше нормы - реже насыщенные жиры и красное мясо', {lim: cond.dyslipidemia.lim}, 'esc_lip');
   if (!has(['hypertg'])) add(['tg'], 'hi', 'триглицериды выше нормы - реже сладкое, белая мука и насыщенные жиры', {lim: cond.hypertg.lim}, 'esc_lip');
   if (!has(['ida'])) add(['ferr', 'hb'], 'lo', 'железо или гемоглобин ниже нормы - чаще блюда с железом (мясо, печень, бобовые); причину выясняет врач', {pref: ['iron', 'red_meat', 'legume']}, 'iron');
