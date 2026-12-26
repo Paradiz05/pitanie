@@ -307,7 +307,7 @@ function profileText(p) {
 }
 function knowledge(p) {
   const mine = new Set(p.conds);
-  const line = c => `### ${c.n} [${c.id}] - ${c.diet}, ${c.table}\n` + (c.tips || []).map(t => `- ${t[0]} [src:${t[1]}]`).join('\n') + `\n- Избегать: ${c.avoid}` + (c.warn ? `\n- Важно: ${c.warn}` : '');
+  const line = c => `### ${c.n} [${c.id}] - ${c.diet}, ${c.table}\n` + (c.tips || []).map(t => `- ${t[0]} [src:${t[1]}]${t[2] === 'weak' ? ' (этот совет: мало данных)' : ''}`).join('\n') + `\n- Избегать: ${c.avoid}` + (c.warn ? `\n- Важно: ${c.warn}` : '');
   const first = CONDS.filter(c => mine.has(c.id)), rest = CONDS.filter(c => !mine.has(c.id));
   return first.concat(rest).map(line).join('\n\n');
 }
