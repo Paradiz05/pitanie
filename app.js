@@ -139,6 +139,32 @@ function rules(p) {
   Object.keys(lim).forEach(t => { if (lim[t] === 0) ex.add(t); });
   return {ex, exA, lim, labs, labEx, pref, soft: cs.some(c => c.soft), noFry: cs.some(c => c.noFry), noRaw: cs.some(c => c.noRaw)};
 }
+const NW = '(?:^|[^а-яё])', NE = '(?![а-яё])';
+const LBL_ALG = {milk: /молок|молоч|сливк|сливоч|сыворот|казеин|лактоз|творог|(?:^|[^а-яё])сыр(?:а|ы|ом|ный|ная|ное)?(?![а-яё])/, lactose_a: /лактоз|молок|сыворот/, egg: /яйц|яичн|меланж/,
+  fish: /рыб|анчоус|лосос|тунц|тунец|треск|сельд/, gluten: /пшени|ржан|(?:^|[^а-яё])рож|ячмен|овс|овёс|глютен|клейковин|солод|манн/, nuts: /орех|миндал|фундук|кешью|фисташ|пекан|макадами/,
+  peanut: /арахис/, citrus: /апельсин|лимон(?!н)|мандарин|грейпфрут|лайм|цитрус/, honey: /(?:^|[^а-яё])м[её]д(?![а-яё])|медов/, cocoa: /какао|шоколад/, tomato: /томат|помидор|кетчуп/,
+  celery: /сельдер|петрушк|укроп/, birch: /яблок|груш|морков|миндал/, soy: /(?:^|[^а-яё])со[яиеюй](?![а-яё])|соев/, sesame: /кунжут|тахин/};
+function labelCheck(text, p) {
+  const t = ' ' + text.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ') + ' ', R = rules(p), out = [];
+  const i0 = t.search(/состав/), i1 = t.search(/пищев\S* ценност|энергетическ|хранить|годен/);
+  const comp = i0 >= 0 ? t.slice(i0, i1 > i0 ? i1 : undefined) : t;
+  const numAfter = re => { const m = t.match(new RegExp(re + '[^0-9]{0,15}?(\\d+(?:[.,]\\d+)?)\\s*г')); return m ? +m[1].replace(',', '.') : null; };
+  const sat = numAfter('насыщенн[а-я]*\\s*жир[а-я]*'), tf = t.replace(/насыщенн[а-я]*\s*жир[а-я]*[^0-9]{0,15}\d+(?:[.,]\d+)?\s*г/g, ' ');
+  const fatM = tf.match(/(?:^|[^а-я])жир(?:ы|ов)?(?![а-я])[^0-9]{0,15}?(\d+(?:[.,]\d+)?)\s*г/), fat = fatM ? +fatM[1].replace(',', '.') : null;
+  const sug = numAfter('сахар(?:а|ов|ы)?(?![а-я])'), salt = numAfter('сол[ьи](?![а-я])');
+  const has = ids => p.conds.some(c => ids.includes(c)), kid = has(['ckd35', 'dialysis']);
+  const tr = (t.match(/(?:может содержать|следы)[^.]*/g) || []).join(' '), compA = comp.replace(/(?:может содержать|следы)[^.]*/g, ' '), aName = a => (window.ALLERGENS.find(x => x[0] === a) || [a, a])[1].toLowerCase();
+  (p.allergies || []).forEach(a => { const re = LBL_ALG[a]; if (!re) return; if (re.test(compA)) out.push(['no', `Есть аллерген из анкеты: ${aName(a)}.`, '']); else if (re.test(tr)) out.push(['lim', `Производитель предупреждает: может содержать следы - ${aName(a)}. При сильной аллергии лучше не брать.`, '']); });
+  const lvl = (v, lo, hi) => v > hi ? 'no' : v <= lo ? 'ok' : 'lim', word = {no: 'много', lim: 'средне', ok: 'мало'};
+  const nums = [[salt, 'Соль', 0.3, 1.5, cs => cs.some(c => cond[c]?.na)], [sug, 'Сахар', 5, 22.5, cs => cs.some(c => ['t1dm', 't2dm', 'prediabetes', 'hypertg'].includes(c))],
+    [fat, 'Жиры', 3, 17.5, () => false], [sat, 'Насыщенные жиры', 1.5, 5, cs => cs.some(c => ['dyslipidemia', 'ihd', 'hypertg'].includes(c))]];
+  nums.forEach(([v, n, lo, hi, imp]) => { if (v == null) return; const l = lvl(v, lo, hi); out.push([l, `${n}: ${String(v).replace('.', ',')} г на 100 г - ${word[l]}${l !== 'ok' && imp(p.conds) ? '. При ваших болезнях это особенно важно' : ''}.`, 'nhs_labels']); });
+  if (sug == null && has(['t1dm', 't2dm', 'prediabetes']) && new RegExp(NW + 'сахар(?!озамен)' + NE + '|глюкоз|фруктоз|декстроз|паток|сироп|мальтодекстрин|инвертн').test(comp)) out.push(['lim', 'В составе есть сахар или сиропы. При диабете выбирайте продукты без добавленного сахара.', 'ada26']);
+  if ((kid || R.labEx.has('high_phosphorus')) && /(?:^|[^0-9])[еe]\s?-?\s?(?:338|339|340|341|343|450|451|452)(?![0-9])|фосфат|фосфорн/.test(comp)) out.push(['no', 'Есть фосфаты (Е338-Е343, Е450-Е452). Фосфор из них усваивается лучше, чем из обычной еды. При болезни почек или высоком фосфоре лучше выбрать продукт без них.', 'kdoqi20']);
+  if ((kid || R.labEx.has('high_potassium') || (p.meds || []).includes('acei')) && /хлорид калия|калия хлорид|калий хлористый|(?:^|[^0-9])[еe]\s?-?\s?508(?![0-9])/.test(comp)) out.push(['no', 'Есть хлорид калия (Е508) - его кладут в соль с пониженным натрием. При болезни почек, высоком калии или лекарствах, повышающих калий, без согласия врача лучше не брать.', kid ? 'kdoqi20' : 'nhs_spiro']);
+  if ((p.meds || []).some(m => ['statin_g', 'ccb'].includes(m)) && /грейпфрут/.test(comp)) out.push(['no', 'Есть грейпфрут - он не сочетается с вашими лекарствами (статины или лекарства от давления).', 'fda_grapefruit']);
+  return out;
+}
 function labFlags(p) {
   if (store.get('labsOff', false)) return [];
   const last = {}, since = addDays(isoDay(), -365);
@@ -768,6 +794,7 @@ const views = {
         <a href="#/style"><span>🍽</span><div><b>Стратегия питания</b><small>${STYLE[p.style] ? esc(STYLE[p.style][1]) : 'готовить самому или покупать готовое'}</small></div></a>
         ${ok ? '<a href="#/talk"><span>🎤</span><div><b>Рассказать о себе заново</b><small>если что-то изменилось</small></div></a>' : ''}
         <a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a>
+        <a href="#/label"><span>📷</span><div><b>Проверка этикетки</b><small>фото состава: аллергены, соль, сахар, жиры</small></div></a>
         <a href="#/mst"><span>⚖️</span><div><b>Проверка на недоедание</b><small>${(m => m ? `ваш результат: ${m.score >= 2 ? 'есть риск' : 'риска нет'}` : '2 вопроса: нет ли риска истощения')(store.get('mst', null))}</small></div></a>
         <a href="#/mine"><span>📂</span><div><b>Мои материалы</b><small>ваши статьи и методички - ИИ их учтёт</small></div></a>
         <a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a>
@@ -1130,6 +1157,7 @@ const views = {
     let fl = '', shown = 20;
     app.innerHTML = `<h1>✅ Можно или нельзя?</h1>
       <p class="muted small">${names.length || alg.length ? 'Проверка по анкете: ' + esc(names.concat(alg).join(', ')) + '.' : 'В анкете нет болезней и аллергий - проверка общая. <a href="#/profile">Заполнить анкету</a>'}</p>
+      <a class="btn gray block" href="#/label">📷 Проверить этикетку из магазина</a>
       <input type="search" id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
       <div class="seg" id="cf">${[['', 'Все'], ['no', '⛔ Нельзя'], ['lim', '⚠️ Осторожно'], ['ok', '✅ Можно']].map(([k, v]) => `<label><input type="radio" name="cf" value="${k}" ${k ? '' : 'checked'}><span>${v}</span></label>`).join('')}</div>
       <div id="cl"></div>
@@ -1373,6 +1401,32 @@ const views = {
     $$('[data-mdel]').forEach(b => b.onclick = () => { if (!confirm('Удалить материал?')) return; store.set('mine', mineAll().filter(m => m.id !== b.dataset.mdel)); syncMine(); views.mine(); });
   },
 
+  label() {
+    setTab('');
+    const p = profile();
+    app.innerHTML = `<h1>📷 Проверка этикетки</h1>
+      <p class="muted">Сфотографируйте состав и таблицу «Пищевая ценность» или вставьте их текстом. Приложение проверит аллергены из анкеты, соль, сахар и жиры на 100 г${p.conds.some(c => ['ckd35', 'dialysis'].includes(c)) ? ', фосфаты и хлорид калия' : ''}.</p>
+      <label class="btn block">📷 Сфотографировать или выбрать фото<input type="file" id="lph" accept="image/*" capture="environment" hidden></label>
+      <div class="muted small" id="lst"></div>
+      <textarea id="ltx" rows="6" placeholder="Например: Состав: мука пшеничная, сахар, масло растительное, соль... Пищевая ценность на 100 г: жиры 18 г, в т.ч. насыщенные 7 г, сахара 25 г, соль 1,2 г"></textarea>
+      <button class="btn block" id="lgo">Проверить</button><div id="lres"></div>
+      <p class="small muted">Если текст распознался с ошибками, исправьте его перед проверкой. Нормы «много / мало» на 100 г - по правилам NHS. Решение о продукте при болезни принимайте вместе с врачом.</p>${DISCLAIMER}`;
+    const ic = {no: '⛔', lim: '⚠️', ok: '✅'};
+    const go = () => {
+      const tx = $('#ltx').value.trim();
+      if (!tx) { $('#lres').innerHTML = '<div class="warn">Вставьте текст состава или сфотографируйте этикетку.</div>'; return; }
+      const r = labelCheck(tx, p);
+      $('#lres').innerHTML = (r.length ? r.map(([l, s, k]) => `<div class="vf ${l}"><b>${ic[l]} ${esc(s)}</b>${k ? `<div class="s src">${srcTag(k)}</div>` : ''}</div>`).join('') : '')
+        + (r.some(x => x[0] !== 'ok') ? '' : `<div class="okbox">${r.length ? 'Опасного по вашей анкете не нашёл.' : 'Не нашёл ни аллергенов из анкеты, ни цифр соли, сахара и жиров. Проверьте, что в тексте есть состав и таблица «Пищевая ценность».'}</div>`);
+    };
+    $('#lgo').onclick = go;
+    $('#lph').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const tx = await ocr(f, n => { $('#lst').textContent = `📷 Распознаю текст: ${n}%`; }); $('#ltx').value = tx.trim(); $('#lst').textContent = 'Текст распознан. Проверьте его и исправьте ошибки, если есть.'; go(); }
+      catch (err) { $('#lst').textContent = 'Не удалось распознать фото. Вставьте текст вручную.'; }
+    };
+  },
+
   mst() {
     setTab('');
     const m = store.get('mst', null), radio = (n, opts) => opts.map(([v, t]) => `<label><input type="radio" name="${n}" value="${v}"><span>${t}</span></label>`).join('');
@@ -1382,7 +1436,7 @@ const views = {
     app.innerHTML = `<h1>⚖️ Проверка на недоедание</h1>
       <p class="muted">2 вопроса из теста MST, около минуты. Особенно важно после 65 лет, при онкологии, после операции или тяжёлой болезни.</p>
       <div class="card"><div class="t">1. Вы похудели за последнее время, хотя не старались похудеть?</div><div class="seg">${radio('q1', [['0', 'Нет'], ['2', 'Не уверен(а)'], ['y', 'Да']])}</div>
-        <div id="q1b" hidden><p class="small">На сколько килограммов?</p><div class="seg">${radio('q1b', [['1', '1-5 кг'], ['2', '6-10 кг'], ['3', '11-15 кг'], ['4', 'больше 15 кг'], ['2u', 'не знаю']])}</div></div></div>
+        <div id="q1b" hidden><p class="small">На сколько килограммов?</p><div class="seg">${radio('q1b', [['1', '1-5'], ['2', '6-10'], ['3', '11-15'], ['4', 'больше 15'], ['2u', 'не знаю']])}</div></div></div>
       <div class="card"><div class="t">2. Вы стали меньше есть из-за плохого аппетита?</div><div class="seg">${radio('q2', [['0', 'Нет'], ['1', 'Да']])}</div></div>
       <button class="btn block" id="mgo">Узнать результат</button><div id="mres">${m ? res(m) : ''}</div>
       <p class="small muted">Это проверка риска, а не диагноз. — ${srcTag('mst')}</p>${DISCLAIMER}`;
