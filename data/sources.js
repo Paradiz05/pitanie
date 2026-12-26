@@ -15,6 +15,8 @@ window.SOURCES = {
   ods:        {t:'NIH Office of Dietary Supplements. Нормы витаминов и минералов (DRI), обзоры по каждому нутриенту', u:'https://ods.od.nih.gov/factsheets/list-all/'},
   mr_norms:   {t:'МР 2.3.1.0253-21 «Нормы физиологических потребностей в энергии и пищевых веществах» (Роспотребнадзор, 2021)', u:'https://www.consultant.ru/search/?q=%D0%9C%D0%A0%202.3.1.0253-21'},
   order330:   {t:'Приказ Минздрава РФ №330 от 05.08.2003 «О мерах по совершенствованию лечебного питания» (ред. 2020)', u:'https://www.consultant.ru/search/?q=%D0%BF%D1%80%D0%B8%D0%BA%D0%B0%D0%B7%20330%20%D0%BB%D0%B5%D1%87%D0%B5%D0%B1%D0%BD%D0%BE%D0%B5%20%D0%BF%D0%B8%D1%82%D0%B0%D0%BD%D0%B8%D0%B5'},
+  nhs_sema:   {t:'NHS. Семаглутид: как принимать и побочные действия', u:'https://www.nhs.uk/medicines/semaglutide/'},
+  glp1_adv:   {t:'ACLM, ASN, OMA, TOS 2025. Питание при лечении препаратами ГПП-1', u:P(40450457)},
   nhs_levo:   {t:'NHS. Левотироксин: как принимать', u:'https://www.nhs.uk/medicines/levothyroxine/'},
   nhs_metformin: {t:'NHS. Метформин: как принимать и побочные действия', u:'https://www.nhs.uk/medicines/metformin/'},
   nhs_ramipril: {t:'NHS. Рамиприл (ингибиторы АПФ)', u:'https://www.nhs.uk/medicines/ramipril/'},
