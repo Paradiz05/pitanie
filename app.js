@@ -87,7 +87,7 @@ function bmiHtml(p) {
 function bmiText(p) {
   const b = bmiInfo(p);
   if (!b) return '';
-  return `ИМТ ${b.bmi.toFixed(1)} (${b.cat})` + (b.kid ? '; до 18 лет ИМТ взрослых не применяют' : b.preg ? '; при беременности обычный диапазон веса не применяют, прибавку оценивает врач' : `; здоровый вес для роста ${b.wr[0]}-${b.wr[1]} кг (ИМТ ${b.lo}-${b.hi - 0.1})`) + (b.old ? '; возраст 65+: оптимум ИМТ 22-27, худеть только медленно и с сохранением мышц' : '') + (b.preg ? '; беременность: вес не снижать' : '');
+  return `ИМТ ${b.bmi.toFixed(1).replace('.', ',')} (${b.cat})` + (b.kid ? '; до 18 лет ИМТ взрослых не применяют' : b.preg ? '; при беременности обычный диапазон веса не применяют, прибавку оценивает врач' : `; здоровый вес для роста ${b.wr[0]}-${b.wr[1]} кг (ИМТ ${b.lo}-${b.hi - 0.1})`) + (b.old ? '; возраст 65+: оптимум ИМТ 22-27, худеть только медленно и с сохранением мышц' : '') + (b.preg ? '; беременность: вес не снижать' : '');
 }
 
 function calc(p) {
@@ -302,7 +302,7 @@ function profileText(p) {
   if (p.story) parts.push('Жалобы своими словами: ' + p.story);
   if (p.want) parts.push('Чего хочет: ' + p.want);
   if (STYLE[p.style]) parts.push(`Как удобно питаться: ${STYLE[p.style][1]}; на готовку в день: ${(TIMES.find(t => t[0] == p.cookTime) || TIMES[1])[1]}; обед: ${LUNCH[p.lunch] || LUNCH.home}${p.batch ? '; готов(а) готовить заранее на 2-3 дня' : ''}`);
-  if (filled(p)) { const c = calc(p); parts.push('Индекс массы тела: ' + bmiText(p)); parts.push(`Цель по весу: ${{lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal]}. Расчёт: норма ${c.kcal} ккал, белок ${r0(c.prot)} г (${c.protK.toFixed(1)} г/кг), жиры ${r0(c.fat)} г, углеводы ${r0(c.carb)} г, соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г`); }
+  if (filled(p)) { const c = calc(p); parts.push('Индекс массы тела: ' + bmiText(p)); parts.push(`Цель по весу: ${{lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal]}. Расчёт: норма ${c.kcal} ккал, белок ${r0(c.prot)} г (${c.protK.toFixed(1)} г/кг), жиры ${r0(c.fat)} г, углеводы ${r0(c.carb)} г, соль до ${c.salt.toFixed(1).replace('.', ',')} г, клетчатка от ${c.fiber} г`); }
   return parts.join('\n');
 }
 function knowledge(p) {
@@ -593,7 +593,7 @@ function targetsCard(p) {
   const c = calc(p);
   return `<div class="card"><div class="t">Ваша норма в день</div>
     <div class="nums"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)}</b><span>белки, г</span></div><div><b>${r0(c.fat)}</b><span>жиры, г</span></div><div><b>${r0(c.carb)}</b><span>углеводы, г</span></div></div>
-    <div class="s">${bmiInfo(p) && bmiInfo(p).wrOk ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1)} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
+    <div class="s">${bmiInfo(p) && bmiInfo(p).wrOk ? `ИМТ ${c.bmi.toFixed(1).replace('.', ',')} - ${c.bmiCat}, здоровый вес ${bmiInfo(p).wr.join('-')} кг. ` : ''}Цель${p.goal === 'auto' ? ' (подобрана по ИМТ и болезням)' : ''}: ${{lose: 'снижение веса (0,5-1 кг в неделю)', keep: 'поддержание веса', gain: 'набор веса'}[c.goal]}. Соль до ${c.salt.toFixed(1).replace('.', ',')} г, клетчатка от ${c.fiber} г, приёмов пищи: ${c.meals}.</div>
     ${c.warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
     ${waterInfo(p) ? `<div class="s">💧 ${esc(waterInfo(p).t)} <span class="src">— ${waterInfo(p).src.map(srcLink).join('; ')}</span></div>` : ''}</div>`;
 }
@@ -1108,7 +1108,7 @@ const views = {
     let fl = '';
     app.innerHTML = `<h1>✅ Можно или нельзя?</h1>
       <p class="muted small">${names.length || alg.length ? 'Проверка по анкете: ' + esc(names.concat(alg).join(', ')) + '.' : 'В анкете нет болезней и аллергий - проверка общая. <a href="#/profile">Заполнить анкету</a>'}</p>
-      <input id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
+      <input type="search" id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
       <div class="seg" id="cf">${[['', 'Все'], ['no', '⛔ Нельзя'], ['lim', '⚠️ Осторожно'], ['ok', '✅ Можно']].map(([k, v]) => `<label><input type="radio" name="cf" value="${k}" ${k ? '' : 'checked'}><span>${v}</span></label>`).join('')}</div>
       <div id="cl"></div>
       <div class="tip">Нет нужного продукта или блюда? Спросите <a href="#/ai">ИИ-помощника</a>, например: «Можно ли мне виноград?»</div>${DISCLAIMER}`;
@@ -1250,7 +1250,7 @@ const views = {
       <h3>Пациент</h3><table>${row('Пол, возраст', ok ? `${p.sex === 'm' ? 'мужской' : 'женский'}, ${esc(p.age)} лет` : '')}${row('Рост, вес', ok ? `${esc(p.height)} см, ${esc(p.weight)} кг` : '')}${row('ИМТ', ok ? esc(bmiText(p)) : '')}
         ${row('Болезни и состояния', esc(p.conds.map(id => cond[id] && cond[id].n).filter(Boolean).join('; ')) || 'не указаны')}${row('Аллергии, непереносимость', esc(al.join('; ')) || 'нет')}
         ${row('Лекарства', esc((p.meds || []).map(id => MED[id] && MED[id].n).filter(Boolean).join('; ')) || 'не указаны')}${row('Особенности', 'питание халяль')}</table>
-      ${ok ? `<h3>Расчёт питания</h3><table>${row('Калории', c.kcal + ' ккал/сут')}${row('Белки / жиры / углеводы', `${r0(c.prot)} / ${r0(c.fat)} / ${r0(c.carb)} г (белок ${c.protK.toFixed(1)} г/кг)`)}${row('Соль, клетчатка', `до ${c.salt.toFixed(1)} г, от ${c.fiber} г`)}${row('Цель по весу', {lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal])}${row('Вода', waterInfo(p) ? esc(waterInfo(p).t) : '')}</table>` : ''}
+      ${ok ? `<h3>Расчёт питания</h3><table>${row('Калории', c.kcal + ' ккал/сут')}${row('Белки / жиры / углеводы', `${r0(c.prot)} / ${r0(c.fat)} / ${r0(c.carb)} г (белок ${c.protK.toFixed(1)} г/кг)`)}${row('Соль, клетчатка', `до ${c.salt.toFixed(1).replace('.', ',')} г, от ${c.fiber} г`)}${row('Цель по весу', {lose: 'снижение', keep: 'поддержание', gain: 'набор'}[c.goal])}${row('Вода', waterInfo(p) ? esc(waterInfo(p).t) : '')}</table>` : ''}
       <h3>Дневник за 30 дней</h3>${st.r.length ? `<p>${esc(diaryText(30))}.</p>
         ${last.length ? `<table><tr><th>Дата</th><th>Вес</th><th>АД</th><th>Пульс</th><th>Сахар</th></tr>${last.map(([d, e]) => `<tr><td>${dateRu(d)}</td><td>${e.kg ? fx1(e.kg) : ''}</td><td>${e.sys && e.dia ? e.sys + '/' + e.dia : ''}</td><td>${e.pul || ''}</td><td>${e.glu ? fx1(e.glu) + (e.gluT === 'fast' ? ' натощак' : e.gluT === 'after' ? ' после еды' : '') : ''}</td></tr>`).join('')}</table>` : ''}
         ${st.r.filter(([, e]) => e.note).slice(-5).map(([d, e]) => `<p class="small"><b>${dateRu(d)}:</b> ${esc(e.note)}</p>`).join('')}` : '<p class="muted">Записей нет.</p>'}
@@ -1300,7 +1300,7 @@ const views = {
     app.innerHTML = `<h1>🥗 Здоровое питание</h1>
       <p class="muted">Простые правила для всех, у кого нет хронических болезней: как питаться, чтобы дольше оставаться здоровым. По рекомендациям ВОЗ и других авторитетных организаций.</p>
       ${chronic.length ? `<div class="tip">У вас отмечены болезни (${esc(chronic.map(x => x.n).join(', '))}). Общие правила при них могут меняться - меню и советы приложения уже учитывают ваши болезни.</div>` : ''}
-      <section class="glass"><div class="sec-h"><b>📊 Мои нормы на день</b></div>${ok ? `<div class="kpis"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div><div><b>${c.fiber} г</b><span>клетчатки</span></div><div><b>до ${c.salt.toFixed(1)} г</b><span>соли</span></div></div><p class="small muted">${esc(bmiText(p))}${w ? '. ' + esc(w.t) : ''}</p>${c.warns.map(x => `<div class="warn">${esc(x)}</div>`).join('')}` : '<p class="small">Заполните <a href="#/profile">анкету</a> - покажем ваши калории, белок, воду и ИМТ.</p>'}
+      <section class="glass"><div class="sec-h"><b>📊 Мои нормы на день</b></div>${ok ? `<div class="kpis"><div><b>${c.kcal}</b><span>ккал</span></div><div><b>${r0(c.prot)} г</b><span>белка</span></div><div><b>${c.fiber} г</b><span>клетчатки</span></div><div><b>до ${c.salt.toFixed(1).replace('.', ',')} г</b><span>соли</span></div></div><p class="small muted">${esc(bmiText(p))}${w ? '. ' + esc(w.t) : ''}</p>${c.warns.map(x => `<div class="warn">${esc(x)}</div>`).join('')}` : '<p class="small">Заполните <a href="#/profile">анкету</a> - покажем ваши калории, белок, воду и ИМТ.</p>'}
         <div class="row"><a class="btn" href="#/menu">📅 Меню здорового питания</a><a class="btn gray" href="#/school/base">🎓 Пройти тест</a></div></section>
       ${H.topics.map((t, i) => `<details class="hsec" ${i === 0 ? 'open' : ''}><summary><span>${t.e}</span> ${esc(t.n)}</summary>${t.cards.map(card).join('')}</details>`).join('')}
       <details class="hsec"><summary><span>👨‍👩‍👧</span> Питание в разном возрасте</summary>${H.ages.map(a => card([a.e + ' ' + a.n, a.t, a.s])).join('')}</details>
