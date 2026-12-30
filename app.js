@@ -789,9 +789,11 @@ const views = {
         <div class="hx-cta"><a class="btn glow" href="#/talk">🎤 Рассказать о себе</a><a class="btn ghost" href="#/profile">📝 Анкета за 2 минуты</a></div>
         <div class="hx-pills"><span>Бесплатно</span><span>Без регистрации</span><span>Данные только у вас</span></div>`}
       </section>
-      <div class="path">${path.map(([e, t, s2, done, h], i) => `<a class="pstep ${done ? 'done' : ''}" href="${h}"><span class="pn">${done ? '✓' : i + 1}</span><span class="pe">${e}</span><b>${t}</b><small>${s2}</small></a>`).join('')}</div>
+      ${ok ? '' : `<div class="path">${path.map(([e, t, s2, done, h], i) => `<a class="pstep ${done ? 'done' : ''}" href="${h}"><span class="pn">${done ? '✓' : i + 1}</span><span class="pe">${e}</span><b>${t}</b><small>${s2}</small></a>`).join('')}</div>`}
       ${today}
       ${ok ? (() => { const de = diaryGet(isoDay()), gl = w && w.d ? Math.round(w.d / 0.25) : 0, ms = de.meals || []; return `<section class="glass dwid"><div class="sec-h"><b>📔 Дневник сегодня</b><a class="small" href="#/diary">открыть ›</a></div><div class="dw"><div>💧 <b id="hwn">${de.water || 0}</b>${gl ? ' из ' + gl : ''} стаканов</div><button class="btn sm" id="hwp">+ стакан</button></div>${ms.length ? `<div class="small muted">🍽 Съедено по меню: ${ms.filter(m => m.ok).length} из ${ms.length}</div>` : ''}</section>`; })() : ''}
+      ${ok ? `<a class="hbanner aib" href="#/ai"><span>💬</span><div><b>Спросить ИИ-помощника</b><small>например: «Можно ли мне виноград?»</small></div><i>›</i></a>
+      <details class="more"><summary>☰ Ещё: рецепты, анализы, лекарства и другое</summary>` : ''}
       <a class="hbanner" href="#/healthy"><span>🥗</span><div><b>Здоровое питание</b><small>правила для всех: тарелка здоровья, вода, этикетки, мифы</small></div><i>›</i></a>
       <div class="tiles">${tiles.map(([h, e, t, g]) => `<a class="tile" href="${h}"><span class="ti ${g}">${e}</span>${t}</a>`).join('')}</div>
       ${tip ? `<section class="glass tipday"><div class="sec-h"><b>💡 Совет дня</b></div><p>${esc(tip[0])}</p><div class="src">${srcTag(tip[1], tip[2])}</div></section>` : ''}
@@ -807,6 +809,7 @@ const views = {
         <a href="#/help"><span>📖</span><div><b>Инструкция</b><small>пошагово и простыми словами</small></div></a>
         <a href="#/sources"><span>📚</span><div><b>Доказательная база</b><small>${Object.keys(SRC).length} источников: клинические рекомендации, ВОЗ, Cochrane</small></div></a>
       </div>
+      ${ok ? '</details>' : ''}
       ${DISCLAIMER}`;
     if ($('#hwp')) $('#hwp').onclick = () => { const d = isoDay(), x = diaryGet(d); x.water = (x.water || 0) + 1; diarySet(d, x); $('#hwn').textContent = x.water; };
   },

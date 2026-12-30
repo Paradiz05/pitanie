@@ -256,3 +256,6 @@ main{max-width:1180px}
 #list,#cl,.srclist{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:start}
 #list>.btn,#cl>.btn,#cl>p,#list>p{grid-column:1/-1}
 }
+
+.more{margin:14px 0}.more>summary{cursor:pointer;list-style:none;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,.85);box-shadow:var(--sh);font-weight:700;text-align:center}.more>summary::-webkit-details-marker{display:none}.more[open]>summary{margin-bottom:6px}
+.hbanner.aib{background:linear-gradient(135deg,#3a7bd5,#6a5af9)}
