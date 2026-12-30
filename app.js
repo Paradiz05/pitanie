@@ -1013,7 +1013,7 @@ const views = {
       if (list.length > shown) { $('#list').insertAdjacentHTML('beforeend', `<button class="btn gray block" id="rmore">Показать ещё (${list.length - shown})</button>`); $('#rmore').onclick = () => { shown += 12; render(); }; }
     };
     app.innerHTML = `<h1>Рецепты</h1><p class="muted">Готовые блюда с пошаговым приготовлением. Все рецепты халяль.</p>
-      <input type="search" id="s" placeholder="Поиск: курица, гречка, суп..." value="${esc(q.s)}">
+      <input type="search" id="s" aria-label="Поиск рецептов" placeholder="Поиск: курица, гречка, суп..." value="${esc(q.s)}">
       <div class="chips">${[['', 'Все'], ['b', 'Завтраки'], ['soup', 'Супы'], ['m', 'Основные'], ['s', 'Перекусы']].map(([k, v]) => `<button class="chip ${q.t === k ? 'on' : ''}" data-t="${k}">${v}</button>`).join('')}</div>
       <label class="chk"><input type="checkbox" id="mine" ${q.mine ? 'checked' : ''}> Только подходящие мне (по анкете)</label>
       <div class="muted small" id="cnt"></div><div id="list"></div>`;
@@ -1051,7 +1051,7 @@ const views = {
     app.innerHTML = `<h1>ИИ-помощник</h1>
       <p class="muted small">Отвечает по клиническим рекомендациям, обзорам Cochrane и исследованиям PubMed. Ссылки на источники - по кнопке «📚 Показать источники» под ответом. ${filled(p) ? 'Учитывает вашу анкету.' : '<a href="#/talk">Расскажите о себе</a>, чтобы ответы были точнее.'}</p>
       <div id="chat">${chat.map(msgHtml).join('') || `<div class="chips">${['Что мне можно есть, а что нельзя?', 'Составь меню на день до 400 рублей', 'Можно ли мне фрукты при диабете?', 'Какую готовую еду мне можно покупать?', 'Помогают ли пробиотики при диарее?'].map(s => `<button class="chip q">${s}</button>`).join('')}</div>`}</div>
-      <div class="ask"><textarea id="q" rows="2" placeholder="Ваш вопрос..."></textarea><div class="row"><button class="btn gray" id="mic">🎤</button><button class="btn" id="send">Спросить</button>${chat.length ? '<button class="btn gray" id="clr">Очистить</button>' : ''}</div><div id="micst" class="muted small"></div></div>`;
+      <div class="ask"><textarea id="q" rows="2" aria-label="Ваш вопрос ИИ-помощнику" placeholder="Ваш вопрос..."></textarea><div class="row"><button class="btn gray" id="mic" aria-label="Спросить голосом">🎤</button><button class="btn" id="send">Спросить</button>${chat.length ? '<button class="btn gray" id="clr">Очистить</button>' : ''}</div><div id="micst" class="muted small"></div></div>`;
     micButton($('#q'), $('#mic'), $('#micst'));
     $('#mic').innerHTML = '🎤';
     $$('.chip.q').forEach(b => b.onclick = () => { $('#q').value = b.textContent; send(); });
@@ -1161,7 +1161,7 @@ const views = {
     app.innerHTML = `<h1>✅ Можно или нельзя?</h1>
       <p class="muted small">${names.length || alg.length ? 'Проверка по анкете: ' + esc(names.concat(alg).join(', ')) + '.' : 'В анкете нет болезней и аллергий - проверка общая. <a href="#/profile">Заполнить анкету</a>'}</p>
       <a class="btn gray block" href="#/label">📷 Проверить этикетку из магазина</a>
-      <input type="search" id="cq" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
+      <input type="search" id="cq" aria-label="Найти продукт" placeholder="Найти продукт: гречка, банан, творог..." autocomplete="off">
       <div class="seg" id="cf">${[['', 'Все'], ['no', '⛔ Нельзя'], ['lim', '⚠️ Осторожно'], ['ok', '✅ Можно']].map(([k, v]) => `<label><input type="radio" name="cf" value="${k}" ${k ? '' : 'checked'}><span>${v}</span></label>`).join('')}</div>
       <div id="cl"></div>
       <div class="tip">Нет нужного продукта или блюда? Спросите <a href="#/ai">ИИ-помощника</a>, например: «Можно ли мне виноград?»</div>${DISCLAIMER}`;
@@ -1190,7 +1190,7 @@ const views = {
       <div class="daynav"><a class="btn gray sm" href="#/diary/${addDays(date, -1)}">‹</a><b>${date === today ? 'Сегодня' : dateRu(date)}</b>${date < today ? `<a class="btn gray sm" href="#/diary/${addDays(date, 1)}">›</a>` : '<span></span>'}</div>
       <section class="glass"><div class="sec-h"><b>🍽 Что съели по меню</b>${e.meals ? `<span class="muted small">${e.meals.filter(m => m.ok).length} из ${e.meals.length}</span>` : ''}</div>
         ${e.meals ? e.meals.map((m, i) => `<label class="opt"><input type="checkbox" data-meal="${i}" ${m.ok ? 'checked' : ''}><span><b>${esc(m.s)}</b> · ${esc(m.n)}</span></label>`).join('') : `<p class="muted small">${filled(p) ? 'Меню на этот день не записано.' : 'Заполните <a href="#/profile">анкету</a> - появится меню, и здесь можно будет отмечать съеденное.'}</p>`}
-        <input type="text" id="dfood" placeholder="Съели что-то другое? Запишите" value="${esc(e.food || '')}"></section>
+        <input type="text" id="dfood" aria-label="Что ещё съели" placeholder="Съели что-то другое? Запишите" value="${esc(e.food || '')}"></section>
       <section class="glass"><div class="sec-h"><b>💧 Вода</b><span class="muted small">стакан = 250 мл</span></div>
         <div class="water"><button class="btn gray" id="wminus" aria-label="Минус стакан">−</button><div class="wv"><b id="wn">${e.water || 0}</b>${goal ? ` из ${goal}` : ''} стаканов<div class="wbar"><div style="width:${goal ? Math.min(100, (e.water || 0) / goal * 100) : 0}%"></div></div></div><button class="btn" id="wplus" aria-label="Плюс стакан">+</button></div>
         <p class="small muted">${w ? (w.d ? 'Цель на день - из вашей нормы воды.' : esc(w.t)) : 'Норма воды появится после анкеты.'}</p></section>
@@ -1201,7 +1201,7 @@ const views = {
         <div class="grid3"><label>Пульс<input type="number" inputmode="numeric" id="dpul" value="${esc(e.pul || '')}" placeholder="70"></label>
           <label>Сахар, ммоль/л<input type="text" inputmode="decimal" id="dglu" value="${esc(e.glu || '')}" placeholder="5,5"></label>
           <label>Когда сахар<select id="dgluT">${[['fast', 'натощак'], ['after', 'после еды'], ['other', 'в другое время']].map(([k, v]) => `<option value="${k}" ${e.gluT === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
-        <textarea id="dnote" placeholder="Самочувствие, симптомы, что было необычного">${esc(e.note || '')}</textarea>
+        <textarea id="dnote" aria-label="Заметка о самочувствии" placeholder="Самочувствие, симптомы, что было необычного">${esc(e.note || '')}</textarea>
         <button class="btn block" id="dsave">Сохранить</button><div id="dmsg">${flagHtml(bpFlag(+e.sys, +e.dia))}${flagHtml(gluFlag(+e.glu, e.gluT, p))}</div></section>
       ${st.r.length ? `<h2>📈 За 30 дней</h2>${adh != null ? `<div class="card"><div class="t">По меню съедено ${adh}% приёмов</div><div class="s">${adh >= 80 ? 'Отлично, так держать! 👍' : adh >= 50 ? 'Хорошо. Попробуйте заменить 👎 блюда, которые не нравятся.' : 'Меню не подходит? Нажмите 👎 у блюд, которые не нравятся, или выберите другую стратегию питания.'}</div></div>` : ''}${charts || '<p class="muted small">Графики появятся, когда будет хотя бы 2 измерения.</p>'}` : ''}
       <div class="links"><a href="#/report"><span>🩺</span><div><b>Отчёт для врача</b><small>анкета, анализы и дневник на одной странице</small></div></a><a href="#/remind"><span>⏰</span><div><b>Напоминания</b><small>еда, вода, лекарства, анализы</small></div></a></div>
@@ -1411,7 +1411,7 @@ const views = {
       <p class="muted">Сфотографируйте состав и таблицу «Пищевая ценность» или вставьте их текстом. Приложение проверит аллергены из анкеты, соль, сахар и жиры на 100 г${p.conds.some(c => ['ckd35', 'dialysis'].includes(c)) ? ', фосфаты и хлорид калия' : ''}.</p>
       <label class="btn block">📷 Сфотографировать или выбрать фото<input type="file" id="lph" accept="image/*" capture="environment" hidden></label>
       <div class="muted small" id="lst"></div>
-      <textarea id="ltx" rows="6" placeholder="Например: Состав: мука пшеничная, сахар, масло растительное, соль... Пищевая ценность на 100 г: жиры 18 г, в т.ч. насыщенные 7 г, сахара 25 г, соль 1,2 г"></textarea>
+      <textarea id="ltx" rows="6" aria-label="Текст этикетки" placeholder="Например: Состав: мука пшеничная, сахар, масло растительное, соль... Пищевая ценность на 100 г: жиры 18 г, в т.ч. насыщенные 7 г, сахара 25 г, соль 1,2 г"></textarea>
       <button class="btn block" id="lgo">Проверить</button><div id="lres"></div>
       <p class="small muted">Если текст распознался с ошибками, исправьте его перед проверкой. Нормы «много / мало» на 100 г - по правилам NHS. Решение о продукте при болезни принимайте вместе с врачом.</p>${DISCLAIMER}`;
     const ic = {no: '⛔', lim: '⚠️', ok: '✅'};
@@ -1458,11 +1458,11 @@ const views = {
     const pr = store.get('prices', {});
     app.innerHTML = `<h1>Настройки</h1>
       <h2>ИИ</h2><p class="muted small">ИИ работает бесплатно, ничего настраивать не нужно. Если хотите - можно указать свой ключ GigaChat (Authorization key из личного кабинета developers.sber.ru), тогда не будет общих ограничений.</p>
-      <input type="password" id="gkey" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(aiKey())}">
-      <select id="gmodel">${['GigaChat-2-Max', 'GigaChat-2-Pro', 'GigaChat-2'].map(m => `<option ${m === store.get('giga_model', 'GigaChat-2-Max') ? 'selected' : ''}>${m}</option>`).join('')}</select>
+      <input type="password" id="gkey" aria-label="Свой ключ GigaChat" placeholder="Свой ключ GigaChat (необязательно)" value="${esc(aiKey())}">
+      <select id="gmodel" aria-label="Модель GigaChat">${['GigaChat-2-Max', 'GigaChat-2-Pro', 'GigaChat-2'].map(m => `<option ${m === store.get('giga_model', 'GigaChat-2-Max') ? 'selected' : ''}>${m}</option>`).join('')}</select>
       <button class="btn block" id="save">Сохранить</button><div id="msg"></div>
       <h2>Свои цены (₽ за кг)</h2><p class="muted small">Если в вашем магазине цена другая - впишите её (для Москвы, город пересчитается автоматически). Пусто - по умолчанию.</p>
-      <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
+      <details><summary>Изменить цены продуктов</summary><table>${FOODS.map(f => `<tr><td>${esc(f.n)}</td><td class="r"><input type="number" class="price" data-id="${f.id}" aria-label="${esc(f.n)}, ₽ за кг" placeholder="${f.price}" value="${pr[f.id] ?? ''}"></td></tr>`).join('')}</table><button class="btn block" id="savep">Сохранить цены</button></details>
       <h2>Убранные блюда</h2>${(() => { const nl = store.get('nolike', []).map(id => DISHES.find(d => d.id === id)).filter(Boolean); return nl.length ? `<p class="muted small">Этих блюд нет в меню: ${nl.map(d => esc(d.n)).join(', ')}.</p><button class="btn gray block" id="unlike">Вернуть все блюда в меню</button>` : '<p class="muted small">Пока нет. В меню нажмите 👎 рядом с блюдом, которое не нравится.</p>'; })()}
       <h2>Анализы и меню</h2><label class="chk"><input type="checkbox" id="labsOn" ${store.get('labsOff', false) ? '' : 'checked'}> Учитывать анализы за последний год в меню и в «Можно или нельзя?»</label>
       <h2>Данные</h2><p class="muted small">Сохраните копию анкеты, дневника, анализов и материалов в файл - пригодится, если смените телефон или очистите браузер. Ключ GigaChat в копию не попадает.</p>
