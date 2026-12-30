@@ -310,6 +310,7 @@ function cookTime(d) {
   let t = COOK[d.c][1];
   if (d.ing.some(([id]) => ['beef', 'lamb'].includes(id))) t += 50;
   if (d.ing.some(([id]) => ['beans', 'peas'].includes(id))) t += 40;
+  if (d.ing.some(([id]) => id === 'barley')) t += 30;
   return t;
 }
 const fmtG = (id, g) => food[id].unit === 'шт' ? `${Math.max(1, Math.round(g / food[id].pw))} шт (${r0(g)} г)` : r0(g) + ' г';
