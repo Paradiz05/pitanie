@@ -237,6 +237,7 @@ function planDays(p, nDays, seed, costW) {
         const tMax = p.style === 'ready' || +p.cookTime <= 15 ? 20 : p.style === 'mix' || +p.cookTime <= 30 ? 35 : 999;
         s -= Math.max(0, cookTime(d) - tMax) / 8;
         const n0 = nutr(d), k = kOf(n0);
+        s -= Math.max(0, c.kcal * share - n0.kcal * k) / 25;
         if (c.protCap) s -= Math.max(0, n0.p * k - c.protCap * share) * 6;
         else s -= (Math.max(0, n0.p * k - 2 * c.prot * share) + Math.max(0, c.prot * share - n0.p * k)) * 2;
         s -= costW * d.ing.reduce((a, [id, g]) => a + priceOf(id, ck) * g * k / 1000, 0) / Math.max(1, c.kcal * share / 100);
